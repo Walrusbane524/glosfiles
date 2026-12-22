@@ -19,6 +19,14 @@ build/tests: tests/tests.cpp $(CORE) $(HEADERS) | build
 test: build/tests
 	./build/tests
 
+e2e: build/glosfiles
+	python3 tests/pty_test.py ./build/glosfiles
+
+test-install:
+	sh tests/install_test.sh
+
+check: test e2e test-install
+
 run: build/glosfiles
 	./build/glosfiles
 
@@ -31,4 +39,4 @@ package: armhf
 clean:
 	rm -rf build dist/glosfiles-armhf dist/glosfiles-r36s dist/glosfiles-r36s.zip
 
-.PHONY: all test run armhf package clean
+.PHONY: all test e2e test-install check run armhf package clean

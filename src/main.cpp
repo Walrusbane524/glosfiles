@@ -87,10 +87,10 @@ void printHelp() {
     std::cout
         << "glosfiles - explorador de arquivos para goodluckOS (R36S)\n\n"
         << "Uso: glosfiles [opcoes]\n"
-        << "  --path DIR          painel A comeca em DIR (padrao: $HOME)\n"
-        << "  --other DIR         painel B comeca em DIR (padrao: $HOME/roms ou $HOME)\n"
+        << "  --path DIR          painel A comeca em DIR (padrao: /home/player)\n"
+        << "  --other DIR         painel B comeca em DIR (padrao: /home/player/roms)\n"
         << "  --allow-write DIR   permite escrita em DIR (repita ou separe por ':')\n"
-        << "                      padrao: $HOME e /media/external\n"
+        << "                      padrao: /home/player e /media/external, se montado\n"
         << "  --show-hidden       mostra arquivos que comecam com ponto\n"
         << "  --swap-ab           inverte os botoes A/B do controle\n"
         << "  --no-color          nao usa cores (fallback monocromatico)\n"
@@ -104,9 +104,13 @@ void printHelp() {
 
 int main(int argc, char* argv[]) {
     AppConfig cfg;
-    const char* homeEnv = std::getenv("HOME");
-    cfg.home = (homeEnv && *homeEnv) ? homeEnv : "/home/player";
-    cfg.writableRoots = {cfg.home, "/media/external"};
+    // A area gravavel padrao e fixa, nunca derivada de $HOME: se o app for
+    // iniciado manualmente como root via SSH, HOME=/root nao pode virar uma
+    // area de escrita liberada. Para desenvolvimento, use --path/--other e
+    // --allow-write explicitamente.
+    cfg.home = "/home/player";
+    cfg.externalPath = "/media/external";
+    cfg.writableRoots = {cfg.home, cfg.externalPath};
     std::string left, right;
     bool customRoots = false;
     bool showHidden = false;

@@ -16,6 +16,7 @@ struct AppConfig {
     std::vector<std::string> writableRoots = {"/home/player", "/media/external"};
     std::string leftPath;
     std::string rightPath;
+    std::string externalPath = "/media/external";
     std::function<bool(const std::string&)> isMounted;
     bool showHidden = false;
 };
@@ -100,6 +101,8 @@ private:
         enum Kind { None, Delete, OverwriteCopy, OverwriteMove } kind = None;
         std::string src;
         std::string dst;
+        std::string srcMount;
+        std::string dstMount;
     };
     struct ProgressState {
         bool active = false;
@@ -178,6 +181,8 @@ private:
     void submitKeyboard();
 
     bool requireWritable(const std::string& path, const std::string& title);
+    bool validatePendingMounts(const PendingOp& op);
+    void cancelPendingForMountChange();
     void initiateTransfer(bool move);
     void initiateDelete();
     bool checkSpace(const std::string& src, const std::string& dst, bool move,

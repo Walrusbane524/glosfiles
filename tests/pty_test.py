@@ -75,7 +75,7 @@ class Session:
 
 
 def run(binary, qemu=None):
-    tmp = tempfile.mkdtemp(prefix="glosfiles-pty-", dir="/tmp/opencode")
+    tmp = tempfile.mkdtemp(prefix="glosfiles-pty-")
     s = None
     try:
         home = os.path.join(tmp, "home")

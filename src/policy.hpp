@@ -8,7 +8,8 @@
 // Leitura continua livre. Por padrao so /home/player e /media/external (montado) sao gravaveis.
 class Policy {
 public:
-    Policy(std::vector<std::string> roots, std::function<bool(const std::string&)> isMounted);
+    Policy(std::vector<std::string> roots, std::function<bool(const std::string&)> isMounted,
+           const std::string& externalMountPoint = "/media/external");
 
     bool isWritable(const std::string& absPath, std::string& reason) const;
     bool isMounted(const std::string& mountPoint) const;

@@ -93,12 +93,27 @@ bool checkCancel(CopyState& st) {
     return false;
 }
 
+bool syncFilesystemOf(const std::string& path) {
+    int fd = open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) return false;
+    int rc;
+    do {
+        rc = syncfs(fd);
+    } while (rc != 0 && errno == EINTR);
+    int err = errno;
+    close(fd);
+    errno = err;
+    return rc == 0;
+}
+
+const char* kTooDeepError = "Arvore de pastas profunda demais (mais de 64 niveis).";
+
 uint64_t treeSizeRec(const std::string& path, std::string& error, int depth, int maxDepth,
                      bool& failed) {
     if (failed) return 0;
     if (depth > maxDepth) {
         failed = true;
-        error = "Arvore de pastas profunda demais (mais de 64 niveis).";
+        error = kTooDeepError;
         return 0;
     }
     struct stat st;
@@ -121,9 +136,17 @@ uint64_t treeSizeRec(const std::string& path, std::string& error, int depth, int
         return 0;
     }
     uint64_t total = 0;
-    errno = 0;
     struct dirent* de;
-    while ((de = readdir(d)) != nullptr) {
+    for (;;) {
+        errno = 0;
+        de = readdir(d);
+        if (!de) {
+            if (errno != 0) {
+                failed = true;
+                error = sysErr("Nao foi possivel ler a pasta '" + path + "'", errno);
+            }
+            break;
+        }
         if (std::strcmp(de->d_name, ".") == 0 || std::strcmp(de->d_name, "..") == 0) continue;
         std::string child = pathutil::join(path, de->d_name);
         uint64_t n = treeSizeRec(child, error, depth + 1, maxDepth, failed);
@@ -367,7 +390,16 @@ bool copyOne(const std::string& src, const std::string& dst, bool overwrite, Cop
     }
     bool ok = true;
     struct dirent* de;
-    while ((de = readdir(d)) != nullptr) {
+    for (;;) {
+        errno = 0;
+        de = readdir(d);
+        if (!de) {
+            if (errno != 0) {
+                st.error = sysErr("Nao foi possivel ler a pasta '" + src + "'", errno);
+                ok = false;
+            }
+            break;
+        }
         if (std::strcmp(de->d_name, ".") == 0 || std::strcmp(de->d_name, "..") == 0) continue;
         if (checkCancel(st)) {
             ok = false;
@@ -392,10 +424,50 @@ bool copyOne(const std::string& src, const std::string& dst, bool overwrite, Cop
     return true;
 }
 
+// Verifica a profundidade antes de apagar: uma recusa nao pode deixar a pasta
+// parcialmente removida.
+bool checkTreeDepth(const std::string& path, int depth, int maxDepth, std::string& error) {
+    if (depth > maxDepth) {
+        error = kTooDeepError;
+        return false;
+    }
+    struct stat st;
+    if (lstat(path.c_str(), &st) != 0) {
+        error = sysErr("Nao foi possivel acessar '" + path + "'", errno);
+        return false;
+    }
+    if (!S_ISDIR(st.st_mode)) return true;
+    DIR* d = opendir(path.c_str());
+    if (!d) {
+        error = sysErr("Nao foi possivel abrir '" + path + "'", errno);
+        return false;
+    }
+    bool ok = true;
+    struct dirent* de;
+    for (;;) {
+        errno = 0;
+        de = readdir(d);
+        if (!de) {
+            if (errno != 0) {
+                error = sysErr("Nao foi possivel ler a pasta '" + path + "'", errno);
+                ok = false;
+            }
+            break;
+        }
+        if (std::strcmp(de->d_name, ".") == 0 || std::strcmp(de->d_name, "..") == 0) continue;
+        if (!checkTreeDepth(pathutil::join(path, de->d_name), depth + 1, maxDepth, error)) {
+            ok = false;
+            break;
+        }
+    }
+    closedir(d);
+    return ok;
+}
+
 FsResult removeRec(const std::string& path, int depth) {
     FsResult r;
     if (depth > 64) {
-        r.error = "Arvore de pastas profunda demais.";
+        r.error = kTooDeepError;
         return r;
     }
     struct stat st;
@@ -411,7 +483,16 @@ FsResult removeRec(const std::string& path, int depth) {
         }
         bool ok = true;
         struct dirent* de;
-        while ((de = readdir(d)) != nullptr) {
+        for (;;) {
+            errno = 0;
+            de = readdir(d);
+            if (!de) {
+                if (errno != 0) {
+                    r.error = sysErr("Nao foi possivel ler a pasta '" + path + "'", errno);
+                    ok = false;
+                }
+                break;
+            }
             if (std::strcmp(de->d_name, ".") == 0 || std::strcmp(de->d_name, "..") == 0) continue;
             FsResult child = removeRec(pathutil::join(path, de->d_name), depth + 1);
             if (!child.ok) {
@@ -443,7 +524,13 @@ bool directoryHasExactName(const std::string& dir, const std::string& name) {
     if (!d) return true;  // conservador: na duvida, trata como existente
     bool found = false;
     struct dirent* de;
-    while ((de = readdir(d)) != nullptr) {
+    for (;;) {
+        errno = 0;
+        de = readdir(d);
+        if (!de) {
+            if (errno != 0) found = true;
+            break;
+        }
         if (name == de->d_name) {
             found = true;
             break;
@@ -463,16 +550,27 @@ bool listDirectory(const std::string& path, std::vector<DirEntry>& out, std::str
         error = sysErr("Nao foi possivel abrir a pasta '" + path + "'", errno);
         return false;
     }
-    errno = 0;
     struct dirent* de;
-    while ((de = readdir(d)) != nullptr) {
+    for (;;) {
+        errno = 0;
+        de = readdir(d);
+        if (!de) {
+            if (errno != 0) {
+                error = sysErr("Nao foi possivel ler a pasta '" + path + "'", errno);
+                closedir(d);
+                out.clear();
+                return false;
+            }
+            break;
+        }
         std::string name = de->d_name;
         if (name == "." || name == "..") continue;
         if (!showHidden && !name.empty() && name[0] == '.') continue;
         std::string full = pathutil::join(path, name);
         struct stat st;
         if (lstat(full.c_str(), &st) != 0) {
-            if (errno == ENOENT) continue;
+            // Arquivo removido entre a listagem e o lstat: simplesmente ignora.
+            // Outros erros tambem sao ignorados para nao esconder o resto da pasta.
             continue;
         }
         DirEntry e;
@@ -573,6 +671,42 @@ std::string fsTypeAt(const std::string& path) {
         }
     }
     return bestType;
+}
+
+std::string mountIdentityAt(const std::string& path) {
+    std::ifstream in("/proc/self/mountinfo");
+    std::string line;
+    std::string bestMount;
+    std::string bestId;
+    std::string norm = pathutil::normalizeAbsolute(path, "/");
+    while (std::getline(in, line)) {
+        size_t sep = line.find(" - ");
+        if (sep == std::string::npos) continue;
+        std::string left = line.substr(0, sep);
+        std::string right = line.substr(sep + 3);
+        std::vector<std::string> lf;
+        {
+            std::istringstream ss(left);
+            std::string tok;
+            while (ss >> tok) lf.push_back(tok);
+        }
+        std::vector<std::string> rf;
+        {
+            std::istringstream ss(right);
+            std::string tok;
+            while (ss >> tok) rf.push_back(tok);
+        }
+        if (lf.size() < 5 || rf.size() < 2) continue;
+        std::string mp = unescapeMount(lf[4]);
+        if (!pathutil::isUnder(norm, mp)) continue;
+        if (mp.size() > bestMount.size()) {
+            bestMount = mp;
+            // ID da montagem + origem + tipo: muda quando o cartao e desmontado,
+            // remontado ou trocado.
+            bestId = lf[0] + "|" + rf[1] + "|" + rf[0];
+        }
+    }
+    return bestId;
 }
 
 bool validateName(const std::string& name, bool fatLike, std::string& error) {
@@ -733,6 +867,15 @@ FsResult movePath(const std::string& src, const std::string& dst, bool overwrite
             res.error = "Operacao cancelada.";
             return res;
         }
+        // Antes de apagar a origem, forca a gravacao no cartao de destino.
+        // Sem isso, uma queda de energia poderia perder o arquivo novo depois
+        // que a origem ja tivesse sido removida.
+        if (!syncFilesystemOf(pathutil::parent(d))) {
+            int err = errno;
+            removeRec(d, 0);
+            res.error = sysErr("Copia feita, mas nao foi possivel confirmar a gravacao no destino", err);
+            return res;
+        }
         FsResult rm = removePath(s);
         if (!rm.ok) {
             res.error = "Copia concluida, mas nao foi possivel remover a origem: " + rm.error;
@@ -750,6 +893,11 @@ FsResult removePath(const std::string& path) {
     std::string p = pathutil::normalizeAbsolute(path, "/");
     if (p == "/") {
         res.error = "Recusado: nao e permitido apagar a raiz.";
+        return res;
+    }
+    std::string checkError;
+    if (!checkTreeDepth(p, 0, 64, checkError)) {
+        res.error = checkError;
         return res;
     }
     return removeRec(p, 0);

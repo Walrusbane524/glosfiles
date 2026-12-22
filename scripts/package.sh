@@ -22,9 +22,12 @@ cp packaging/instalar-no-console.sh "$STAGE/instalar-no-console.sh"
 chmod 755 "$STAGE/instalar-no-console.sh"
 cp packaging/LEIA-ME.txt "$STAGE/LEIA-ME.txt"
 cp README.md "$STAGE/LEIA-ME-COMPLETO.md"
+cp REVISAO.md "$STAGE/REVISAO.md"
+# Hash conferido pelo instalador antes de copiar o binario.
+( cd "$STAGE" && sha256sum glosfiles/glosfiles > SHA256SUMS )
 
 # Codigo-fonte junto, para auditoria/recompilacao.
-cp README.md Makefile "$STAGE/fonte/"
+cp README.md REVISAO.md Makefile "$STAGE/fonte/"
 cp -r src tests scripts "$STAGE/fonte/"
 cp src/*.cpp src/*.hpp "$STAGE/fonte/packaging/rootfs/package/glosfiles/"
 cp packaging/rootfs/package/glosfiles/glosfiles.mk \
@@ -32,6 +35,7 @@ cp packaging/rootfs/package/glosfiles/glosfiles.mk \
    "$STAGE/fonte/packaging/rootfs/package/glosfiles/"
 
 ( cd dist && zip -qr "$(basename "$ZIP")" "$(basename "$STAGE")" )
+sha256sum "$ZIP" > "$ZIP.sha256"
 echo "Pacote: $ZIP"
 unzip -l "$ZIP" | tail -n 8
-sha256sum "$ZIP"
+sha256sum "$ZIP" "$BIN"

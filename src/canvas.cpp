@@ -26,8 +26,15 @@ std::string nextGlyph(const std::string& s, size_t& pos) {
             break;
         }
     }
-    if (len == 1 && (c < 0x20 || c == 0x7F)) {
+    if (len == 1 && (c < 0x20 || c == 0x7F || c >= 0x80)) {
         pos += 1;
+        return "?";
+    }
+    // C1 (U+0080..U+009F) inclui equivalentes de ESC/CSI; nao deixa o nome de
+    // um arquivo injetar sequencias de controle no terminal.
+    if (len == 2 && c == 0xC2 && static_cast<unsigned char>(s[pos + 1]) >= 0x80 &&
+        static_cast<unsigned char>(s[pos + 1]) <= 0x9F) {
+        pos += 2;
         return "?";
     }
     std::string out = s.substr(pos, len);

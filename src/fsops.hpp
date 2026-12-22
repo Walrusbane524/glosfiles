@@ -56,6 +56,9 @@ uint64_t treeSize(const std::string& path, std::string& error, int maxDepth = 64
 // Tipo do sistema de arquivos que contem o caminho (ex.: "vfat", "exfat").
 std::string fsTypeAt(const std::string& path);
 
+// Identidade da montagem que contem o caminho. Vazia se nao foi possivel ler.
+std::string mountIdentityAt(const std::string& path);
+
 // Valida um nome de arquivo/pasta. Em FAT/exFAT tambem recusa caracteres proibidos.
 bool validateName(const std::string& name, bool fatLike, std::string& error);
 

@@ -1,25 +1,39 @@
-Explorador de Arquivos para goodluckOS (R36S)
-=============================================
+Explorador de Arquivos para goodluckOS (R36S) - versao 1.0.1
+=============================================================
 
 Conteudo deste pacote:
   glosfiles/glosfiles       binario ARMv7 hard-float, estatico (nao precisa de libs extras)
-  instalar-no-console.sh    instalador para rodar dentro do console
-  apps.puppy.entry          atalho para o menu do Puppy (usado pelo instalador)
+  SHA256SUMS                hash conferido pelo instalador antes de copiar
+  instalar-no-console.sh    instalador/atualizador/desinstalador
+  apps.puppy.entry          exemplo de atalho para o menu do Puppy
   LEIA-ME-COMPLETO.md       documentacao completa (controles, build, limites)
-  fonte/                    codigo-fonte, testes e arquivos do Buildroot
+  fonte/                    codigo-fonte, testes e arquivos opcionais do Buildroot
 
-Instalacao rapida (pelo proprio console, via SSH ou TTY USB):
-  1. Copie a pasta glosfiles-r36s para o console (ex.: /home/player/).
-  2. Entre no console e rode:
-       sh /home/player/glosfiles-r36s/instalar-no-console.sh
-     O script copia o binario para /home/player/glosfiles/glosfiles e acrescenta
-     o atalho em /home/player/apps.puppy (faz backup antes).
-  3. Volte ao menu do Puppy (ou reinicie). O app aparece em Applications como
-     "Explorador de Arquivos".
+NAO precisa rebuildar o goodluckOS. O instalador so grava em
+/home/player/glosfiles/ e adiciona um bloco em /home/player/apps.puppy.
 
-Instalacao manual:
-  1. Copie glosfiles/glosfiles para /home/player/glosfiles/glosfiles (chmod 755).
-  2. Acrescente o bloco de apps.puppy.entry ao final de /home/player/apps.puppy.
+Instalacao rapida:
+  1. Copie o zip para /home/player/ (MTP ou scp) ou baixe no proprio console:
+       wget -O glosfiles-r36s.zip https://github.com/Walrusbane524/glosfiles/releases/latest/download/glosfiles-r36s.zip
+  2. Descompacte e rode o instalador:
+       cd /home/player
+       unzip -oq glosfiles-r36s.zip -d glosfiles-install
+       sh glosfiles-install/glosfiles-r36s/instalar-no-console.sh
+  3. Abra o menu do Puppy de novo (ou reinicie). O app aparece em
+     Applications como "Explorador de Arquivos".
+
+Atualizar: rode o instalador de novo com o pacote novo. Ele troca o binario
+e atualiza o atalho sem duplicar a entrada.
+Desinstalar: sh instalar-no-console.sh --uninstall
+
+Observacoes:
+  - O instalador pode ser rodado como player ou root (via SSH). Como root,
+    ele devolve os arquivos ao usuario player.
+  - Em FAT32, chmod/chown podem ser ignorados; as permissoes vem da montagem.
+  - O USB vem em MTP. Para SSH: System Settings > USB > Network, ou
+    "doas usb-mode.sh network" pelo console serial. Console: 192.168.36.1.
+  - Para voltar ao MTP: "usb-mode.sh mtp". Enquanto a rede USB esta ativa,
+    o MTP fica desligado.
 
 Controles:
   D-pad / stick analogico ........ move a selecao
@@ -30,13 +44,13 @@ Controles:
   L / R ........................... pagina para cima / baixo
   Select .......................... menu de locais (Home, ROMs, Saves, TF-2, Raiz)
   Start ........................... menu de acoes (Renomear, Nova pasta, Apagar...)
-  Esquerda / Direita .............. troca o painel ativo (A ou B)
 
-Observacoes:
+Cuidados:
   - Apagar e substituir sempre pedem confirmacao; "Cancelar" e o padrao.
   - FAT/exFAT nao tem lixeira: a exclusao e definitiva.
-  - Escrita permitida apenas em /home/player e no cartao TF-2 montado em /media/external.
-  - O resto do sistema pode ser navegado somente para leitura.
-  - Se os botoes A e B estiverem invertidos no seu aparelho, acrescente --swap-ab
-    ao final da linha COMMAND do atalho.
-  - Testado em PC e em ARM via emulacao; falta validar no R36S real.
+  - Escrita permitida apenas em /home/player e no cartao TF-2 montado em
+    /media/external. O resto do sistema pode ser navegado somente para leitura.
+  - Se os botoes A e B estiverem invertidos no seu aparelho, acrescente
+    --swap-ab ao final da linha COMMAND do atalho.
+  - Testado em PC e em ARM via emulacao; ainda falta validar no R36S real.
+    Veja REVISAO.md no repositorio para os riscos conhecidos.

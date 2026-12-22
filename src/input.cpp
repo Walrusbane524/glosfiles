@@ -264,6 +264,7 @@ void Input::init() {
 bool Input::tryOpenGamepad() {
     if (padFd_ >= 0) return true;
     int bestFd = -1;
+    int bestScore = 0;
     std::string bestName;
     for (int i = 0; i < 32; ++i) {
         std::string path = "/dev/input/event" + std::to_string(i);
@@ -273,35 +274,33 @@ bool Input::tryOpenGamepad() {
         std::string name;
         if (ioctl(fd, EVIOCGNAME(sizeof(nameBuf) - 1), nameBuf) >= 0) name = nameBuf;
         std::string low = lowerAscii(name);
-        bool nameMatch = low.find("ga36") != std::string::npos ||
-                         low.find("gamepad") != std::string::npos ||
-                         low.find("joystick") != std::string::npos ||
-                         low.find("controller") != std::string::npos;
+        int score = 0;
+        if (low.find("ga36") != std::string::npos) score += 8;
+        if (low.find("gamepad") != std::string::npos) score += 4;
+        if (low.find("joystick") != std::string::npos ||
+            low.find("controller") != std::string::npos) {
+            score += 1;
+        }
         unsigned char evbits[(EV_MAX + 7) / 8] = {0};
         unsigned char keybits[(KEY_MAX + 7) / 8] = {0};
-        bool capsMatch = false;
-        if (ioctl(fd, EVIOCGBIT(0, sizeof(evbits)), evbits) >= 0 &&
-            ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keybits)), keybits) >= 0) {
-            if (bitSet(evbits, EV_KEY) && bitSet(evbits, EV_ABS) &&
-                (bitSet(keybits, BTN_A) || bitSet(keybits, BTN_SOUTH)) &&
-                bitSet(keybits, BTN_DPAD_UP)) {
-                capsMatch = true;
-            }
+        bool evOk = ioctl(fd, EVIOCGBIT(0, sizeof(evbits)), evbits) >= 0;
+        bool keyOk = ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keybits)), keybits) >= 0;
+        if (evOk && keyOk && bitSet(evbits, EV_KEY) && bitSet(evbits, EV_ABS)) {
+            if (bitSet(keybits, BTN_DPAD_UP) || bitSet(keybits, BTN_DPAD_DOWN)) score += 3;
+            if (bitSet(keybits, BTN_A) && bitSet(keybits, BTN_B)) score += 2;
+            if (bitSet(keybits, BTN_X) && bitSet(keybits, BTN_Y)) score += 1;
+            if (bitSet(keybits, BTN_START) && bitSet(keybits, BTN_SELECT)) score += 1;
         }
-        if (nameMatch || capsMatch) {
-            if (nameMatch) {
-                if (bestFd >= 0) close(bestFd);
-                bestFd = fd;
-                bestName = name;
-                break;
-            }
-            if (bestFd < 0) {
-                bestFd = fd;
-                bestName = name;
-                continue;
-            }
+        // Um dispositivo chamado "gamepad" sem os botoes usados pelo app nao
+        // pode esconder um controle de verdade encontrado depois.
+        if (score > bestScore) {
+            if (bestFd >= 0) close(bestFd);
+            bestFd = fd;
+            bestScore = score;
+            bestName = name;
+        } else {
+            close(fd);
         }
-        close(fd);
     }
     if (bestFd < 0) return false;
     padFd_ = bestFd;

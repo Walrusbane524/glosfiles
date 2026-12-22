@@ -140,13 +140,17 @@ App::App(AppConfig cfg)
     : cfg_(cfg),
       policy_(cfg.writableRoots.empty()
                   ? std::vector<std::string>{cfg.home.empty() ? "/home/player" : cfg.home,
-                                             "/media/external"}
+                                             cfg.externalPath.empty() ? "/media/external"
+                                                                      : cfg.externalPath}
                   : cfg.writableRoots,
               cfg.isMounted ? cfg.isMounted
-                            : std::function<bool(const std::string&)>(mountTableContains)),
+                            : std::function<bool(const std::string&)>(mountTableContains),
+              cfg.externalPath),
       showHidden_(cfg.showHidden) {
     cfg_.home = pathutil::normalizeAbsolute(cfg_.home.empty() ? "/home/player" : cfg_.home, "/");
-    if (cfg_.writableRoots.empty()) cfg_.writableRoots = {cfg_.home, "/media/external"};
+    cfg_.externalPath = pathutil::normalizeAbsolute(
+        cfg_.externalPath.empty() ? "/media/external" : cfg_.externalPath, "/");
+    if (cfg_.writableRoots.empty()) cfg_.writableRoots = {cfg_.home, cfg_.externalPath};
 
     std::string err;
     std::string left = cfg_.leftPath.empty() ? cfg_.home : cfg_.leftPath;
@@ -474,13 +478,14 @@ bool App::handleConfirm(Action a) {
     if (a == Action::Ok) {
         int sel = confirmSel_;
         PendingOp op = pending_;
-        pending_.kind = PendingOp::None;
+        pending_ = PendingOp();
         mode_ = Mode::Main;
         if (sel <= 0 || sel >= static_cast<int>(confirmButtons_.size())) {
             message_ = "Operacao cancelada.";
             messageIsError_ = false;
             return true;
         }
+        if (!validatePendingMounts(op)) return true;
         if (op.kind == PendingOp::Delete) {
             executeDelete(op.src);
         } else if (op.kind == PendingOp::OverwriteCopy) {
@@ -491,6 +496,25 @@ bool App::handleConfirm(Action a) {
         return true;
     }
     return false;
+}
+
+bool App::validatePendingMounts(const PendingOp& op) {
+    bool changed = (!op.srcMount.empty() && mountIdentityAt(op.src) != op.srcMount) ||
+                   (!op.dstMount.empty() && mountIdentityAt(op.dst) != op.dstMount);
+    if (!changed) return true;
+    std::string l = selectedName(0);
+    std::string r = selectedName(1);
+    refreshBoth(l, r);
+    showError("TF-2 alterado",
+              {"O cartao foi removido, remontado ou trocado depois da confirmacao.",
+               "Operacao cancelada por seguranca."});
+    return false;
+}
+
+void App::cancelPendingForMountChange() {
+    pending_ = PendingOp();
+    kbPurpose_ = KbPurpose::None;
+    mode_ = Mode::Main;
 }
 
 void App::openStartMenu() {
@@ -519,7 +543,7 @@ void App::openPlacesMenu() {
     menuItems_.push_back({"ROMs (HOME)", MenuAct::GoRoms});
     menuItems_.push_back({"Saves (RetroArch)", MenuAct::GoSaves});
     menuItems_.push_back({"Estados (RetroArch)", MenuAct::GoStates});
-    if (policy_.isMounted("/media/external")) {
+    if (policy_.isMounted(cfg_.externalPath)) {
         menuItems_.push_back({"Cartao TF-2", MenuAct::GoTF2});
     }
     menuItems_.push_back({"Raiz (somente leitura)", MenuAct::GoRoot});
@@ -566,8 +590,8 @@ bool App::handleMenu(Action a) {
 }
 
 bool App::goPlace(const std::string& path, const std::string& title) {
-    if (pathutil::isUnder(pathutil::normalizeAbsolute(path, "/"), "/media/external") &&
-        !policy_.isMounted("/media/external")) {
+    if (pathutil::isUnder(pathutil::normalizeAbsolute(path, "/"), cfg_.externalPath) &&
+        !policy_.isMounted(cfg_.externalPath)) {
         showError(title, {"O cartao TF-2 nao esta montado."});
         return true;
     }
@@ -629,7 +653,7 @@ void App::executeMenu(MenuAct act) {
             goPlace(pathutil::join(cfg_.home, ".config/retroarch/states"), "Estados");
             break;
         case MenuAct::GoTF2:
-            goPlace("/media/external", "Cartao TF-2");
+            goPlace(cfg_.externalPath, "Cartao TF-2");
             break;
         case MenuAct::GoRoot:
             goPlace("/", "Raiz");
@@ -813,6 +837,8 @@ void App::initiateDelete() {
     pending_.kind = PendingOp::Delete;
     pending_.src = target;
     pending_.dst.clear();
+    pending_.srcMount = mountIdentityAt(target);
+    pending_.dstMount.clear();
     confirmTitle_ = "Apagar";
     confirmLines_.clear();
     if (e.isDir) {
@@ -901,6 +927,8 @@ void App::initiateTransfer(bool move) {
         pending_.kind = move ? PendingOp::OverwriteMove : PendingOp::OverwriteCopy;
         pending_.src = src;
         pending_.dst = dst;
+        pending_.srcMount = mountIdentityAt(src);
+        pending_.dstMount = mountIdentityAt(dst);
         confirmTitle_ = move ? "Mover" : "Copiar";
         confirmLines_ = {"Destino ja existe:", pathutil::base(dst), "Substituir o arquivo?"};
         confirmButtons_ = {"Cancelar", "Substituir"};
@@ -914,6 +942,14 @@ void App::initiateTransfer(bool move) {
 
 void App::executeTransfer(bool move, const std::string& src, const std::string& dst,
                           bool overwrite) {
+    std::string reason;
+    if (!policy_.isWritable(dst, reason) || (move && !policy_.isWritable(src, reason))) {
+        std::string l = selectedName(0);
+        std::string r = selectedName(1);
+        refreshBoth(l, r);
+        showError("Operacao nao permitida", {reason});
+        return;
+    }
     progress_.active = true;
     progress_.title = move ? "Movendo" : "Copiando";
     progress_.current = pathutil::base(src);
@@ -967,6 +1003,12 @@ void App::executeTransfer(bool move, const std::string& src, const std::string& 
 }
 
 void App::executeDelete(const std::string& target) {
+    std::string reason;
+    if (!policy_.isWritable(target, reason)) {
+        refreshBoth(selectedName(0), selectedName(1));
+        showError("Operacao nao permitida", {reason});
+        return;
+    }
     std::string name = pathutil::base(target);
     FsResult r = removePath(target);
     refreshAfterActive("");
@@ -980,15 +1022,26 @@ void App::executeDelete(const std::string& target) {
 
 bool App::tick() {
     bool changed = false;
-    if (policy_.isMounted("/media/external")) return false;
+    if (policy_.isMounted(cfg_.externalPath)) return false;
     for (int i = 0; i < 2; ++i) {
-        if (pathutil::isUnder(panels_[i].path, "/media/external")) {
+        if (pathutil::isUnder(panels_[i].path, cfg_.externalPath)) {
             std::string err;
             if (!navigatePanel(i, cfg_.home, "", err)) navigatePanel(i, "/", "", err);
             message_ = "Cartao TF-2 removido. Painel voltou para Home.";
             messageIsError_ = true;
             changed = true;
         }
+    }
+    bool pendingExternal = pending_.kind != PendingOp::None &&
+                           (pathutil::isUnder(pending_.src, cfg_.externalPath) ||
+                            pathutil::isUnder(pending_.dst, cfg_.externalPath));
+    bool keyboardExternal = mode_ == Mode::Keyboard &&
+                            pathutil::isUnder(kbTarget_, cfg_.externalPath);
+    if ((mode_ == Mode::Confirm && pendingExternal) || keyboardExternal) {
+        cancelPendingForMountChange();
+        message_ = "Cartao TF-2 removido. Operacao cancelada por seguranca.";
+        messageIsError_ = true;
+        changed = true;
     }
     return changed;
 }

@@ -24,14 +24,17 @@ std::string resolveDir(const std::string& path) {
 }  // namespace
 
 Policy::Policy(std::vector<std::string> roots,
-               std::function<bool(const std::string&)> isMounted)
+               std::function<bool(const std::string&)> isMounted,
+               const std::string& externalMountPoint)
     : mounted_(std::move(isMounted)) {
+    std::string external =
+        pathutil::normalizeAbsolute(externalMountPoint.empty() ? "/media/external" : externalMountPoint, "/");
     for (const auto& r : roots) {
         if (r.empty()) continue;
         Rule rule;
         rule.lexical = pathutil::normalizeAbsolute(r, "/");
         rule.canonical = canonicalOrLexical(rule.lexical);
-        rule.requireMount = (rule.lexical == "/media/external");
+        rule.requireMount = (rule.lexical == external);
         bool duplicate = false;
         for (const auto& existing : rules_) {
             if (existing.lexical == rule.lexical) {

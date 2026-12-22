@@ -66,7 +66,10 @@ static void runTest(const std::string& name, void (*fn)()) {
 struct TempDir {
     std::string path;
     TempDir() {
-        std::string templ = "/tmp/opencode/glosfiles-test-XXXXXX";
+        const char* env = std::getenv("TMPDIR");
+        std::string base = (env && *env) ? env : "/tmp";
+        if (base.back() == '/') base.pop_back();
+        std::string templ = base + "/glosfiles-test-XXXXXX";
         std::vector<char> buf(templ.begin(), templ.end());
         buf.push_back('\0');
         char* p = mkdtemp(buf.data());
@@ -153,6 +156,9 @@ static void testCanvas() {
     Canvas small(3, 1);
     small.text(0, 0, "abcdef", 0, 2);
     CHECK_EQ(small.plain()[0], std::string("ab "));
+    Canvas ctrl(10, 2);
+    ctrl.text(0, 0, "ok\xC2\x9B" "2J\xFF");
+    CHECK_EQ(ctrl.plain()[0], std::string("ok?2J?    "));
     std::string ansi = small.render(true);
     CHECK(ansi.find("\x1b[") == 0);
     Canvas col(4, 1);
@@ -200,6 +206,8 @@ static void testFsListingAndNames() {
     uint64_t sz = treeSize(t.path + "/dir", err);
     CHECK_EQ(sz, static_cast<uint64_t>(7));
     CHECK(!fsTypeAt(t.path).empty());
+    CHECK(!mountIdentityAt(t.path).empty());
+    CHECK_EQ(mountIdentityAt(t.path), mountIdentityAt(t.path + "/dir"));
     CHECK(mountTableContains("/"));
     CHECK(!mountTableContains("/caminho/que/nao/existe/montado"));
 
@@ -380,6 +388,24 @@ static void testFsCopyMoveRemove() {
     CHECK(!pathExists(t.path + "/renomeada"));
     CHECK(!removePath(t.path + "/nao_existe").ok);
     CHECK(!removePath("/").ok);
+
+    // Recusar arvore profunda demais nao pode apagar parte dela
+    std::string deep = t.path + "/deep";
+    std::string cur = deep;
+    CHECK_EQ(mkdir(deep.c_str(), 0755), 0);
+    for (int i = 0; i < 66; ++i) {
+        cur += "/d";
+        if (mkdir(cur.c_str(), 0755) != 0) {
+            CHECK(false);
+            break;
+        }
+    }
+    writeFile(cur + "/f.txt", "fundo");
+    r = removePath(deep);
+    CHECK(!r.ok);
+    CHECK(r.error.find("profunda") != std::string::npos);
+    CHECK(isDirPath(deep));
+    CHECK_EQ(readFile(cur + "/f.txt"), std::string("fundo"));
 }
 
 static void testPolicy() {
@@ -1178,6 +1204,71 @@ static void testAppCancelTransfer() {
     CHECK(app.message().find("cancelada") != std::string::npos);
 }
 
+static void testAppTf2Safety() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    std::string other = t.path + "/other";
+    std::string external = t.path + "/external";
+    writeFile(external + "/jogo.txt", "cartao");
+    writeFile(home + "/home.txt", "home");
+    writeFile(other + "/keep.txt", "k");
+    bool mounted = true;
+    AppConfig cfg;
+    cfg.home = home;
+    cfg.externalPath = external;
+    cfg.leftPath = external;
+    cfg.rightPath = other;
+    cfg.writableRoots = {home, external};
+    cfg.isMounted = [&](const std::string&) { return mounted; };
+
+    // Confirmacao aberta: se o cartao sumir antes do OK, a politica e revalidada.
+    {
+        App app(cfg);
+        app.setTerminalSize(80, 30);
+        CHECK(app.selectByName(0, "jogo.txt"));
+        app.handle(Action::Menu);
+        CHECK(appChooseMenu(app, "Apagar"));
+        CHECK_EQ(app.mode(), App::Mode::Confirm);
+        mounted = false;
+        app.handle(Action::Right);  // Apagar
+        app.handle(Action::Ok);     // revalida a politica antes de executar
+        CHECK_EQ(app.mode(), App::Mode::Message);
+        CHECK_EQ(app.messageTitle(), std::string("Operacao nao permitida"));
+        CHECK(pathExists(external + "/jogo.txt"));
+    }
+
+    // Remocao detectada pelo tick cancela a confirmacao e volta o painel para Home.
+    mounted = true;
+    {
+        App app(cfg);
+        app.setTerminalSize(80, 30);
+        CHECK(app.selectByName(0, "jogo.txt"));
+        app.handle(Action::Menu);
+        CHECK(appChooseMenu(app, "Apagar"));
+        CHECK_EQ(app.mode(), App::Mode::Confirm);
+        mounted = false;
+        CHECK(app.tick());
+        CHECK_EQ(app.mode(), App::Mode::Main);
+        CHECK_EQ(app.panelPath(0), home);
+        CHECK(app.message().find("cancelada") != std::string::npos);
+        CHECK(pathExists(external + "/jogo.txt"));
+    }
+
+    // Nova pasta nao pode ser criada no cartao desmontado.
+    mounted = true;
+    {
+        App app(cfg);
+        app.setTerminalSize(80, 30);
+        app.handle(Action::Menu);
+        CHECK(appChooseMenu(app, "Nova pasta"));
+        CHECK_EQ(app.mode(), App::Mode::Keyboard);
+        mounted = false;
+        CHECK(app.tick());
+        CHECK_EQ(app.mode(), App::Mode::Main);
+        CHECK(!pathExists(external + "/sem-cartao"));
+    }
+}
+
 int main() {
     runTest("pathutil", testPathutil);
     runTest("canvas", testCanvas);
@@ -1194,6 +1285,7 @@ int main() {
     runTest("app: desenho 80x30 e 60x20", testAppDraw);
     runTest("app: progresso e cancelamento", testAppProgressHook);
     runTest("app: cancelar copia", testAppCancelTransfer);
+    runTest("app: seguranca do cartao TF-2", testAppTf2Safety);
     std::cout << "\n" << (g_checks - g_failures) << "/" << g_checks << " verificacoes passaram\n";
     if (g_failures) {
         std::cout << g_failures << " falharam\n";
