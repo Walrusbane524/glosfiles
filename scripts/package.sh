@@ -43,7 +43,7 @@ rm -f "$APP_ZIP" "$APP_ZIP.sha256"
 ( cd dist && sha256sum "$(basename "$APP_ZIP")" > "$(basename "$APP_ZIP").sha256" )
 
 # Codigo-fonte junto, para auditoria/recompilacao.
-cp README.md REVISAO.md Makefile "$STAGE/fonte/"
+cp README.md REVISAO.md AGENTS.md Makefile "$STAGE/fonte/"
 cp -r src tests scripts "$STAGE/fonte/"
 cp packaging/app.puppy packaging/icon.png "$STAGE/fonte/packaging/"
 cp src/*.cpp src/*.hpp "$STAGE/fonte/packaging/rootfs/package/glosfiles/"

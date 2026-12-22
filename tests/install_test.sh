@@ -2,7 +2,7 @@
 # Testa o instalador em pastas temporarias, sem tocar em /home/player.
 set -eu
 
-ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/glosfiles-install-test-XXXXXX")"
 trap 'rm -rf "$TMP"' 0 1 2 15
 STAGE="$TMP/pkg/glosfiles-r36s"
@@ -19,7 +19,12 @@ count_name() {
 }
 
 count_backups() {
-    ls "$1"/apps.puppy.bak.* 2>/dev/null | wc -l | tr -d ' '
+    n=0
+    for f in "$1"/apps.puppy.bak.*; do
+        [ -e "$f" ] || continue
+        n=$((n + 1))
+    done
+    printf '%s\n' "$n"
 }
 
 make_payload() {

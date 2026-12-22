@@ -5,9 +5,44 @@ on:
   pull_request:
 
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Testes unitarios, ponta a ponta e instalador
+      - name: Instalar ferramentas de teste
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y busybox-static zlib1g-dev
+      - name: Consistencia de versao
+        run: make check-version
+      - name: Testes unitarios, ponta a ponta e instalador (sh)
         run: make check
+      - name: Sanitizers (AddressSanitizer + UndefinedBehaviorSanitizer)
+        run: make test-sanitize
+      - name: Instalador com BusyBox sh
+        run: make test-busybox
+
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+      - name: Analisar scripts POSIX
+        run: shellcheck scripts/*.sh packaging/instalar-no-console.sh tests/install_test.sh
+
+  arm-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Zig 0.17.1, QEMU, zip e zlib
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user-static zip unzip zlib1g-dev
+          curl -fsSL -o /tmp/zig.tar.xz https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+          sudo tar -C /opt -xJf /tmp/zig.tar.xz
+          echo "/opt/zig-x86_64-linux-0.17.1" >> "$GITHUB_PATH"
+      - name: Pacote ARM, execucao sob QEMU e leitor real do App Installer
+        run: make check-app-zip QEMU=qemu-arm-static

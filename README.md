@@ -8,6 +8,8 @@ goodluckOS**.
 - Repositório: <https://github.com/Walrusbane524/glosfiles>
 - Versão atual: **1.1.0**
 - Revisão de código e riscos conhecidos: [REVISAO.md](REVISAO.md)
+- Guia para quem mexe no código (invariantes, comandos e portão de revisão):
+  [AGENTS.md](AGENTS.md)
 
 ## Instalação pelo App Installer (goodluckOS PR #103)
 
@@ -51,7 +53,10 @@ TERMINAL=1
 O zip contém 3 arquivos (`app.puppy`, `icon.png` de 64x64 e o binário ARM estático). Ele foi
 validado com as mesmas regras do leitor de zip do `app-installer.cpp` do PR #103 (sem zip64,
 senha, links ou caminhos fora da pasta; CRC de cada arquivo; ícone PNG), e o comando do
-`app.puppy` foi executado a partir da pasta extraída, em emulação ARM.
+`app.puppy` foi executado a partir da pasta extraída, em emulação ARM. A âncora de versão do
+instalador é o commit `a7c9b18e14bdb46e25bd65d7373902e645c5ac12` (fork `muhammedbyk/goodluckOS`,
+branch `appInstaller`); `tests/app_installer_real_test.py` compila o leitor C++ real desse commit
+e confere o `glosfiles.zip` (além de recusar um zip corrompido).
 
 ## Instalação sem rebuildar o sistema (goodluckOS padrão)
 
@@ -202,11 +207,20 @@ ocultos, locais, ajuda e sair.
 
 ## Compilar e testar
 
-Requisitos no PC/servidor: `g++` com C++17, `make`, `python3` e `sha256sum`. Os testes usam
-pastas temporárias do sistema (`TMPDIR` ou `/tmp`) e são removidos ao final.
+Requisitos básicos no PC/servidor: `g++` com C++17, `make`, `python3` e `sha256sum`. Os testes
+usam pastas temporárias do sistema (`TMPDIR` ou `/tmp`) e são removidos ao final.
+
+Para os alvos completos, os pacotes e o CI, além dos básicos: `busybox` (instalador com BusyBox `sh`),
+`shellcheck`, `zlib1g-dev` e rede para o teste do leitor real do App Installer baixar o
+`app-installer.cpp` do commit fixado (ou use `--source CAMINHO`), mais `zip`, `unzip`, `file`,
+Zig 0.17.1 (ou `g++-arm-linux-gnueabihf`) e `qemu-arm-static` para gerar e executar o binário ARM.
 
 ```sh
-make check          # testes unitarios + pty + instalador
+make check-version  # confere a versao igual nos 6 arquivos
+make check          # testes unitarios + pty + instalador (sh)
+make test-sanitize  # unitarios + pty com AddressSanitizer e UBSan
+make test-busybox   # instalador com sh e utilitarios BusyBox
+make verify-all     # tudo acima + pacote ARM/App Installer se houver QEMU e compilador ARM
 make                # gera build/glosfiles (nativo, para testes)
 make test           # somente os testes unitarios
 make e2e            # teste de ponta a ponta em pseudo-terminal
@@ -214,6 +228,8 @@ make test-install   # instalador em HOME temporario
 make check-app-zip  # gera o pacote ARM e valida dist/glosfiles.zip (App Installer)
 ```
 
+`make verify-all` pula o pacote ARM com um aviso quando não encontra `qemu-arm-static` no `PATH`
+(ou `QEMU=...`) nem um compilador ARM (`ZIG=...` ou `zig`/`arm-linux-gnueabihf-g++` no `PATH`).
 Para gerar o binário ARM estático e os pacotes:
 
 ```sh
@@ -222,7 +238,8 @@ ZIG=/caminho/para/zig make package
 ```
 
 O script usa **Zig 0.17.1** com alvo `arm-linux-musleabihf` (Cortex-A7). Se não houver Zig,
-tenta `arm-linux-gnueabihf-g++`. Saídas em `dist/` (fora do Git):
+tenta `arm-linux-gnueabihf-g++`. Os dois caminhos compilam com `-Wall -Wextra -Wpedantic -Werror`
+(assim como o `make` nativo). Saídas em `dist/` (fora do Git):
 
 - `glosfiles-armhf`: ELF32 ARM, EABI5, hard-float, estático, stripped.
 - `glosfiles.zip` e `.sha256`: pacote do App Installer (PR #103), com `app.puppy`, `icon.png` e o
@@ -230,18 +247,27 @@ tenta `arm-linux-gnueabihf-g++`. Saídas em `dist/` (fora do Git):
 - `glosfiles-r36s.zip` e `.sha256`: pacote do instalador clássico para instalar no console.
 - `glosfiles-r36s/SHA256SUMS`: hash interno conferido pelo instalador clássico.
 
-`make check-app-zip` roda `tests/app_zip_test.py`, que reproduz as regras de inspeção do
-`app-installer.cpp` do PR #103 e, com `QEMU=/caminho/qemu-arm-static`, extrai o zip numa HOME
-temporária e executa `./glosfiles` a partir da pasta do app, sem argumentos e com os overrides de
-desenvolvimento (dois cenários).
+`make check-app-zip` detecta `qemu-arm-static` no `PATH` (ou aceita `QEMU=/caminho`) e roda:
 
-O workflow `.github/workflows/ci.yml` roda `make check` a cada push e pull request.
+- `tests/app_zip_test.py`, que reproduz as regras de inspeção do `app-installer.cpp` do PR #103
+  e, com QEMU, extrai o zip numa HOME temporária e executa `./glosfiles` a partir da pasta do
+  app, sem argumentos e com os overrides de desenvolvimento (dois cenários);
+- `tests/app_installer_real_test.py`, que baixa (ou lê via `--source`) o `app-installer.cpp` do
+  commit fixado, confere o SHA-256, compila o leitor C++ real com zlib e valida o `glosfiles.zip`
+  e um zip corrompido. Sem QEMU, o primeiro teste avisa e valida o pacote sem executar o binário
+  ARM.
+
+O workflow `.github/workflows/ci.yml` roda, a cada push e pull request, três jobs: `check`
+(versão, `make check`, ASan/UBSan e BusyBox), `shellcheck` (scripts POSIX) e `arm-package`
+(pacote ARM com Zig 0.17.1, execução sob QEMU e leitor real do App Installer). O portão de
+revisão em duas frentes está em [AGENTS.md](AGENTS.md) e no template de pull request.
 
 ## Publicar uma versão
 
 1. Atualize a versão em `src/main.cpp`, `packaging/app.puppy`,
-   `packaging/rootfs/package/glosfiles/glosfiles.mk`, `packaging/LEIA-ME.txt` e `README.md`.
-2. Rode `make check` e `QEMU=/caminho/qemu-arm-static ZIG=... make check-app-zip` (que também
+   `packaging/rootfs/package/glosfiles/glosfiles.mk`, `packaging/LEIA-ME.txt`, `README.md` e no
+   título de `REVISAO.md`; rode `make check-version`.
+2. Rode `make verify-all` e `QEMU=/caminho/qemu-arm-static ZIG=... make check-app-zip` (que também
    gera `dist/glosfiles.zip` e `dist/glosfiles-r36s.zip`).
 3. Crie o commit, a tag (`git tag vX.Y.Z`) e envie para o GitHub.
 4. Crie a release no GitHub e anexe `dist/glosfiles.zip`, `glosfiles.zip.sha256`,
@@ -263,27 +289,33 @@ build futuro do goodluckOS. Os arquivos estão em `packaging/rootfs/package/glos
 
 ```text
 src/            codigo C++17 (app, canvas, fsops, policy, keyboard, input, pathutil, main)
-tests/          testes unitarios, pty_test.py e install_test.sh
+tests/          tests.cpp, pty_test.py, install_test.sh, check_version.py,
+                app_zip_test.py e app_installer_real_test.py
 scripts/        build-armhf.sh e package.sh
 packaging/      instalador clássico, apps.puppy.entry, LEIA-ME, app.puppy + icon.png do
                 App Installer e arquivos opcionais do Buildroot
-.github/        workflow de CI
+.github/        workflow de CI e template de pull request com o portão de revisão
+AGENTS.md       guia curto: invariantes, comandos, ancora do App Installer e portão de revisão
 REVISAO.md      achados da revisao, correcoes e riscos residuais
 ```
 
 ## Limitações e o que falta verificar no aparelho real
 
-- O pacote do App Installer (`glosfiles.zip`) foi validado contra as regras e o leitor de zip do
-  `app-installer.cpp` do PR #103 e executado extraído em emulação; não foi instalado pela tela do
-  App Installer nem aberto pelo launcher do PR em um console. O PR #103 ainda não está na main do
-  goodluckOS.
+- O pacote do App Installer (`glosfiles.zip`) foi validado contra as regras e o leitor C++ real
+  do `app-installer.cpp` no commit fixado do PR #103 e executado extraído em emulação; não foi
+  instalado pela tela do App Installer nem aberto pelo launcher do PR em um console. O PR #103
+  ainda não está na main do goodluckOS; se ele mudar, a âncora (commit e SHA-256 em `AGENTS.md`)
+  precisa ser revista antes de atualizar os testes.
 - **Não foi testado em um R36S físico.** A validação foi feita no servidor (nativo e com
   AddressSanitizer/UBSan) e com o binário armhf sob QEMU. Ainda precisam de confirmação no
   hardware: leitura do gamepad real, fonte/cores no console 640x480, montagem e remoção real do
   TF-2 e velocidade de cópia em cartões SD.
-- O instalador foi testado em pastas temporárias com `dash` e BusyBox `sh`, não em uma partição
-  FAT32 real do console. Em FAT32, `chmod`/`chown` podem não ter efeito; as permissões vêm da
-  montagem da HOME.
+- O instalador foi testado em pastas temporárias com `sh`, `dash` e BusyBox `sh` (este último
+  automatizado em `make test-busybox` e no CI), não em uma partição FAT32 real do console. Em
+  FAT32, `chmod`/`chown` podem não ter efeito; as permissões vêm da montagem da HOME.
+- Falhas de leitura de pasta (`EIO` em `readdir`) são injetadas nos testes unitários para
+  listagem, tamanho, cópia, movida, remoção e renomeação; um erro real de I/O no kernel ou no
+  cartão SD não foi provocado.
 - A interface conta caracteres UTF-8, não a largura de coluna de CJK/emoji. Nomes com acentos
   latinos funcionam; caracteres largos ou combinantes podem desalinhar a tela.
 - Falhas de I/O durante uma cópia comum podem deixar um temporário oculto `.glosfiles-*` na
@@ -303,9 +335,15 @@ REVISAO.md      achados da revisao, correcoes e riscos residuais
   (PR #103, branch `appInstaller`): `app.puppy` com `TERMINAL=1` e `COMMAND=./glosfiles`, ícone
   `glos-logo-sm.png` do goodluckOS, binário estático. `scripts/package.sh` gera os dois pacotes
   (e ignora `__pycache__`/`.pyc`); `tests/app_zip_test.py` valida o zip pelas regras do instalador
-  e executa o app extraído a partir da pasta do app; o zip foi conferido também contra o leitor
-  C++ extraído do `app-installer.cpp` do PR. Testes clássicos seguem passando. Não testado no
-  console físico nem com o App Installer/launcher compilados de verdade.
+  e executa o app extraído a partir da pasta do app; `tests/app_installer_real_test.py` compila o
+  leitor C++ real do commit fixado (`a7c9b18e14bdb46e25bd65d7373902e645c5ac12`, SHA-256 conferido)
+  e testa o zip e um zip corrompido. Revisão pós-entrega: `AGENTS.md` e template de PR com o
+  portão de revisão em duas frentes; CI com `check`, `shellcheck` e `arm-package` (QEMU + leitor
+  real); `-Werror` no build nativo e ARM; `make check-version`, `test-sanitize`, `test-busybox` e
+  `verify-all`; `check-app-zip` detecta `qemu-arm-static` no `PATH`; ponto de injeção de `EIO` em
+  `readdir` coberto por testes (591 verificações); título de `REVISAO.md` alinhado à versão.
+  Testes clássicos seguem passando. Não testado no console físico nem com o App
+  Installer/launcher compilados de verdade.
 - **1.0.2 (2026-12-22):** instalação sem OTG pelo leitor de cartão SD na partição HOME
   (TF-1), com `--sd` no instalador e instruções para Windows, Linux e macOS; instalador
   aceita `shasum`/`openssl` quando não há `sha256sum`. Testes do instalador cobrem o modo

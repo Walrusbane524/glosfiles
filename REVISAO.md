@@ -1,4 +1,4 @@
-# Revisão do glosfiles 1.0.2
+# Revisão do glosfiles 1.1.0
 
 Revisão feita em 2026-12-22 sobre o código inicial 1.0.0, confrontando-o com a especificação
 do explorador de arquivos e com o funcionamento real do goodluckOS (Puppy, `appctl`, HOME em
@@ -11,7 +11,7 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
 
 | Gravidade | Problema encontrado | Correção aplicada | Evidência |
 | :--- | :--- | :--- | :--- |
-| Alta | Laços de `readdir` ignoravam erro de leitura. Uma falha de I/O podia fazer a cópia de uma pasta terminar "com sucesso" sem todos os arquivos e, em mover entre volumes, apagar a origem em seguida. | Todos os laços verificam `errno` depois de `readdir`. A cópia falha, limpa o destino e não remove a origem. | Revisão de `treeSizeRec`, `copyOne`, `removeRec`, `checkTreeDepth`, `listDirectory` e `directoryHasExactName`. Falha de I/O não foi injetada em teste. |
+| Alta | Laços de `readdir` ignoravam erro de leitura. Uma falha de I/O podia fazer a cópia de uma pasta terminar "com sucesso" sem todos os arquivos e, em mover entre volumes, apagar a origem em seguida. | Todos os laços verificam `errno` depois de `readdir`. A cópia falha, limpa o destino e não remove a origem. | Revisão de `treeSizeRec`, `copyOne`, `removeRec`, `checkTreeDepth`, `listDirectory` e `directoryHasExactName`. Falha de I/O agora é injetada via `fsops_test::setReaddirErrorHook` no grupo `fs: erros de leitura de pasta (EIO)`, cobrindo listagem, tamanho, cópia, movida forçada, remoção e renomeação. |
 | Alta | Confirmação aberta sobre o TF-2 continuava válida depois de o cartão ser removido ou trocado. Confirmar podia atingir outro cartão ou o diretório sob o ponto de montagem. | O `tick` cancela confirmação/teclado do TF-2; cada operação pendente guarda a identidade da montagem, que é conferida no OK; a política de escrita é revalidada antes de copiar, mover ou apagar. | Novo grupo `app: seguranca do cartao TF-2` cobre desmontagem antes do OK, cancelamento pelo `tick` e nova pasta bloqueada. |
 | Alta | A área gravável padrão vinha de `$HOME`. Rodando manualmente como root via SSH, `HOME=/root` liberava `/root`. | A Home e as raízes graváveis padrão agora são fixas: `/home/player` e `/media/external` montado. Desenvolvimento usa `--allow-write` explícito. | Revisão de `main.cpp`; ajuda atualizada. |
 | Alta | O nome do temporário era o nome final mais um sufixo. Nomes válidos perto de 255 bytes falhavam com `ENAMETOOLONG`. | Temporário oculto de nome curto no mesmo diretório, com `O_EXCL` e até 100 tentativas em caso de colisão. | Teste de cópia com nome de 240 bytes e link simbólico de 235 bytes. |
@@ -42,8 +42,9 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
 
 - **Não houve teste em R36S físico.** Gamepad real, fonte/cores no console, montagem/remoção
   real do TF-2 e velocidade em cartão SD continuam pendentes de validação no aparelho.
-- **Falha de I/O em `readdir` não foi injetada.** A correção foi revisada no código, mas não há
-  teste que simule `EIO` no meio de uma pasta.
+- **Falha de I/O em `readdir`:** o erro `EIO` é simulado em teste pelo seam
+  `fsops_test::setReaddirErrorHook`; um erro real do kernel ou de um cartão SD com defeito não foi
+  provocado.
 - **Durabilidade:** arquivos copiados recebem `fsync`; mover entre volumes chama `syncfs` antes
   de apagar a origem. Cópia simples não sincroniza o diretório pai, e queda de energia não foi
   testada. Uma interrupção pode deixar um `.glosfiles-part-*`/`.glosfiles-link-*` oculto.
@@ -52,8 +53,9 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   exatamente entre a checagem e a operação não está no modelo de ameaça deste console.
 - **Unicode:** a tela conta caracteres UTF-8, não largura de coluna. CJK, emoji e marcas
   combinantes podem desalinhar; acentos latinos simples são o caso suportado.
-- **Instalador:** foi testado com `dash` e BusyBox `sh` em pastas temporárias, não em FAT32 real.
-  Em FAT32, `chmod`/`chown` podem ser ignorados; as permissões vêm da montagem da HOME.
+- **Instalador:** foi testado com `sh`, `dash` e BusyBox `sh` em pastas temporárias (BusyBox
+  automatizado em `make test-busybox` e no CI), não em FAT32 real. Em FAT32, `chmod`/`chown`
+  podem ser ignorados; as permissões vêm da montagem da HOME.
 - **Buildroot:** os arquivos opcionais não foram compilados dentro de um build completo do
   goodluckOS nesta revisão; a instalação sem rebuild não depende deles.
 - **Nomes FAT:** nomes reservados do Windows (`CON`, `NUL`, `COM1` etc.) não são bloqueados.
@@ -62,11 +64,15 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
 
 ## Evidências executadas
 
-- `make check`: **556/556** verificações unitárias, teste de ponta a ponta em pseudo-terminal
-  (binário nativo) e teste do instalador com `dash`.
-- O mesmo teste do instalador passou com BusyBox `sh` e utilitários BusyBox.
-- Testes unitários e de pseudo-terminal passaram com **AddressSanitizer + UndefinedBehaviorSanitizer**.
-- Binário ARM 1.0.2 gerado com Zig 0.17.1; teste de pseudo-terminal passou sob `qemu-arm-static`.
+- `make check`: **591/591** verificações unitárias (35 novas no grupo de erro de `readdir`),
+  teste de ponta a ponta em pseudo-terminal (binário nativo) e teste do instalador com `sh`.
+- `make test-busybox`: o mesmo teste do instalador passou com BusyBox `sh` e utilitários BusyBox.
+- `make test-sanitize`: verificações unitárias e de pseudo-terminal passaram com
+  **AddressSanitizer + UndefinedBehaviorSanitizer** (ambos automatizados no Makefile e no CI).
+- `make check-version`: versão 1.1.0 igual nos 7 pontos conferidos (6 arquivos, com dois no README).
+- `shellcheck scripts/*.sh packaging/instalar-no-console.sh tests/install_test.sh`: sem avisos.
+- Binário ARM 1.0.2 gerado com Zig 0.17.1; binário 1.1.0 gerado com Zig 0.17.1 sob `-Werror`,
+  executado sob `qemu-arm-static` pelo `make check-app-zip`.
 - `readelf`: ELF32 ARM, EABI5 hard-float, `cortex-a7`, VFPv4, estático, sem interpretador.
 - Hashes dos artefatos publicados em `dist/glosfiles-r36s.zip.sha256`, `dist/glosfiles-armhf` e na
   release do GitHub.
@@ -94,3 +100,34 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
 - Riscos residuais: o PR #103 nao esta na main do goodluckOS; a tela do App Installer, o launcher
   com a linha Apps e o `appctl` em `tty1` nao foram executados aqui; um R36S com a instalacao
   classica continua com a entrada antiga em `apps.puppy` se o usuario nao desinstala-la antes.
+
+### Revisão pós-entrega: portão, CI, âncora e pontos cegos (mesma versão 1.1.0)
+
+- **Portão de revisão:** `AGENTS.md` agora reúne invariantes, comandos, riscos aceitos, checklist
+  de release e a exigência de revisão independente em duas frentes (segurança/correção e
+  instalação/especificação) antes de entregar mudanças em sistema de arquivos, terminal/entrada ou
+  instalador/empacotamento. `.github/pull_request_template.md` traz o checklist no PR.
+- **CI:** `.github/workflows/ci.yml` passou a ter três jobs: `check` (`check-version`, `make
+  check`, `test-sanitize`, `test-busybox`), `shellcheck` e `arm-package` (Zig 0.17.1, QEMU,
+  `make check-app-zip` com execução do binário e leitor real do App Installer). O `Makefile`
+  ganhou `-Werror`; `scripts/build-armhf.sh` passa `-Wall -Wextra -Wpedantic -Werror` nos dois
+  compiladores; scripts POSIX corrigidos para passar no ShellCheck (SC1007/SC2012).
+- **Âncora do App Installer:** commit `a7c9b18e14bdb46e25bd65d7373902e645c5ac12` (fork
+  `muhammedbyk/goodluckOS`, branch `appInstaller`) e SHA-256
+  `b609a769820bfb6b209fa1940bf7c79e8af4babf1110c903df3de7302c7c3b46` do `app-installer.cpp`
+  fixados em `tests/app_zip_test.py`, `tests/app_installer_real_test.py` e `AGENTS.md`.
+  `tests/app_installer_real_test.py` baixa (ou usa `--source`), confere o SHA-256, extrai os
+  trechos reais do leitor, compila com zlib e valida `dist/glosfiles.zip` e um zip com CRC
+  corrompido. `make check-app-zip` detecta `qemu-arm-static` no `PATH` (ou aceita `QEMU=...`).
+- **Pontos cegos de teste:** `src/fsops.cpp` passou a centralizar `readdir` em `nextDirEntry`,
+  com o seam `fsops_test::setReaddirErrorHook` (nulo em produção). O grupo
+  `fs: erros de leitura de pasta (EIO)` cobre os seis laços: listagem, tamanho, cópia com limpeza
+  do destino e origem intacta, movida forçada sem apagar a origem, remoção recusando antes de
+  apagar e parando no meio sem sumir com a pasta, e renomeação conservadora em hardlink.
+  `make test-busybox` automatiza o instalador com BusyBox.
+- **Deriva de documentação:** título de `REVISAO.md` alinhado a 1.1.0; `make check-version`
+  (`tests/check_version.py`) confere `src/main.cpp`, `packaging/app.puppy`, `glosfiles.mk`,
+  `LEIA-ME.txt`, `README.md` (versão atual e exemplo de `app.puppy`) e o título deste arquivo;
+  README documenta requisitos (`zip`, `unzip`, `file`, `zlib1g-dev`, BusyBox, Zig/QEMU,
+  ShellCheck) e os novos alvos; `make verify-all` reúne a verificação em um comando (pula o pacote
+  ARM com aviso se não houver QEMU/compilador).

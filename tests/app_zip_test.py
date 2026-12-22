@@ -1,11 +1,20 @@
 #!/usr/bin/env python3
 """Valida dist/glosfiles.zip no formato do App Installer do goodluckOS (PR #103).
 
-O instalador do PR #103 (branch appInstaller, rootfs/package/app-installer/
-app-installer.cpp) le o zip com codigo proprio e recusa o arquivo inteiro antes
-de gravar qualquer coisa. Este teste reproduz essas regras de inspecao e, se o
-binario ARM puder rodar (--qemu), extrai o zip para uma HOME temporaria como o
-instalador faz e executa o app como o launcher executa (pasta do app como cwd).
+Ancora de versao do instalador (nao mudar sem reler o PR):
+  - PR: https://github.com/CodeZombie/goodluckOS/pull/103
+  - fork/branch: muhammedbyk/goodluckOS, appInstaller
+  - commit fixado: a7c9b18e14bdb46e25bd65d7373902e645c5ac12
+  - arquivo: rootfs/package/app-installer/app-installer.cpp
+  - SHA-256 do arquivo: b609a769820bfb6b209fa1940bf7c79e8af4babf1110c903df3de7302c7c3b46
+
+O instalador do PR #103 le o zip com codigo proprio e recusa o arquivo inteiro
+antes de gravar qualquer coisa. Este teste reproduz essas regras de inspecao e,
+se o binario ARM puder rodar (--qemu), extrai o zip para uma HOME temporaria
+como o instalador faz e executa o app como o launcher executa (pasta do app
+como cwd). O leitor C++ real do commit fixado e compilado e executado por
+tests/app_installer_real_test.py; se o PR mudar, atualize a ancora nos dois
+testes e em AGENTS.md.
 
 Uso:
   python3 tests/app_zip_test.py [--qemu CAMINHO] [--skip-run] dist/glosfiles.zip

@@ -106,7 +106,7 @@ case "$HOME_DIR" in
     /*) ;;
     *) HOME_DIR="$(pwd)/$HOME_DIR" ;;
 esac
-BASE_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+BASE_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 [ -n "$TARGET_HOME" ] || TARGET_HOME="$HOME_DIR"
 DEST_DIR="$HOME_DIR/glosfiles"
 DEST_BIN="$DEST_DIR/glosfiles"

@@ -108,6 +108,32 @@ bool syncFilesystemOf(const std::string& path) {
 
 const char* kTooDeepError = "Arvore de pastas profunda demais (mais de 64 niveis).";
 
+fsops_test::ReaddirErrorHook g_readdirErrorHook = nullptr;
+
+// Le uma entrada da pasta passando pelo ponto de injecao de falha dos testes.
+// Devolve true quando veio uma entrada; false no fim (readErr == 0) ou em erro.
+bool nextDirEntry(DIR* d, const std::string& path, int& callIndex, struct dirent*& entry,
+                  int& readErr) {
+    entry = nullptr;
+    readErr = 0;
+    if (g_readdirErrorHook) {
+        int injected = g_readdirErrorHook(path.c_str(), callIndex);
+        if (injected != 0) {
+            readErr = injected;
+            ++callIndex;
+            return false;
+        }
+    }
+    ++callIndex;
+    errno = 0;
+    entry = readdir(d);
+    if (!entry) {
+        readErr = errno;
+        return false;
+    }
+    return true;
+}
+
 uint64_t treeSizeRec(const std::string& path, std::string& error, int depth, int maxDepth,
                      bool& failed) {
     if (failed) return 0;
@@ -136,14 +162,14 @@ uint64_t treeSizeRec(const std::string& path, std::string& error, int depth, int
         return 0;
     }
     uint64_t total = 0;
-    struct dirent* de;
+    int callIndex = 0;
     for (;;) {
-        errno = 0;
-        de = readdir(d);
-        if (!de) {
-            if (errno != 0) {
+        struct dirent* de = nullptr;
+        int readErr = 0;
+        if (!nextDirEntry(d, path, callIndex, de, readErr)) {
+            if (readErr != 0) {
                 failed = true;
-                error = sysErr("Nao foi possivel ler a pasta '" + path + "'", errno);
+                error = sysErr("Nao foi possivel ler a pasta '" + path + "'", readErr);
             }
             break;
         }
@@ -389,13 +415,13 @@ bool copyOne(const std::string& src, const std::string& dst, bool overwrite, Cop
         return false;
     }
     bool ok = true;
-    struct dirent* de;
+    int callIndex = 0;
     for (;;) {
-        errno = 0;
-        de = readdir(d);
-        if (!de) {
-            if (errno != 0) {
-                st.error = sysErr("Nao foi possivel ler a pasta '" + src + "'", errno);
+        struct dirent* de = nullptr;
+        int readErr = 0;
+        if (!nextDirEntry(d, src, callIndex, de, readErr)) {
+            if (readErr != 0) {
+                st.error = sysErr("Nao foi possivel ler a pasta '" + src + "'", readErr);
                 ok = false;
             }
             break;
@@ -443,13 +469,13 @@ bool checkTreeDepth(const std::string& path, int depth, int maxDepth, std::strin
         return false;
     }
     bool ok = true;
-    struct dirent* de;
+    int callIndex = 0;
     for (;;) {
-        errno = 0;
-        de = readdir(d);
-        if (!de) {
-            if (errno != 0) {
-                error = sysErr("Nao foi possivel ler a pasta '" + path + "'", errno);
+        struct dirent* de = nullptr;
+        int readErr = 0;
+        if (!nextDirEntry(d, path, callIndex, de, readErr)) {
+            if (readErr != 0) {
+                error = sysErr("Nao foi possivel ler a pasta '" + path + "'", readErr);
                 ok = false;
             }
             break;
@@ -482,13 +508,13 @@ FsResult removeRec(const std::string& path, int depth) {
             return r;
         }
         bool ok = true;
-        struct dirent* de;
+        int callIndex = 0;
         for (;;) {
-            errno = 0;
-            de = readdir(d);
-            if (!de) {
-                if (errno != 0) {
-                    r.error = sysErr("Nao foi possivel ler a pasta '" + path + "'", errno);
+            struct dirent* de = nullptr;
+            int readErr = 0;
+            if (!nextDirEntry(d, path, callIndex, de, readErr)) {
+                if (readErr != 0) {
+                    r.error = sysErr("Nao foi possivel ler a pasta '" + path + "'", readErr);
                     ok = false;
                 }
                 break;
@@ -523,12 +549,12 @@ bool directoryHasExactName(const std::string& dir, const std::string& name) {
     DIR* d = opendir(dir.c_str());
     if (!d) return true;  // conservador: na duvida, trata como existente
     bool found = false;
-    struct dirent* de;
+    int callIndex = 0;
     for (;;) {
-        errno = 0;
-        de = readdir(d);
-        if (!de) {
-            if (errno != 0) found = true;
+        struct dirent* de = nullptr;
+        int readErr = 0;
+        if (!nextDirEntry(d, dir, callIndex, de, readErr)) {
+            if (readErr != 0) found = true;
             break;
         }
         if (name == de->d_name) {
@@ -542,6 +568,10 @@ bool directoryHasExactName(const std::string& dir, const std::string& name) {
 
 }  // namespace
 
+namespace fsops_test {
+void setReaddirErrorHook(ReaddirErrorHook hook) { g_readdirErrorHook = hook; }
+}  // namespace fsops_test
+
 bool listDirectory(const std::string& path, std::vector<DirEntry>& out, std::string& error,
                    bool showHidden) {
     out.clear();
@@ -550,13 +580,13 @@ bool listDirectory(const std::string& path, std::vector<DirEntry>& out, std::str
         error = sysErr("Nao foi possivel abrir a pasta '" + path + "'", errno);
         return false;
     }
-    struct dirent* de;
+    int callIndex = 0;
     for (;;) {
-        errno = 0;
-        de = readdir(d);
-        if (!de) {
-            if (errno != 0) {
-                error = sysErr("Nao foi possivel ler a pasta '" + path + "'", errno);
+        struct dirent* de = nullptr;
+        int readErr = 0;
+        if (!nextDirEntry(d, path, callIndex, de, readErr)) {
+            if (readErr != 0) {
+                error = sysErr("Nao foi possivel ler a pasta '" + path + "'", readErr);
                 closedir(d);
                 out.clear();
                 return false;

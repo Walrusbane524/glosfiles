@@ -25,11 +25,12 @@ fi
 
 if [ -n "$ZIG_BIN" ]; then
   echo "Compilador: $("$ZIG_BIN" version) (zig c++, alvo arm-linux-musleabihf)"
-  "$ZIG_BIN" c++ -std=c++17 -O2 -target arm-linux-musleabihf -mcpu=cortex_a7 \
+  "$ZIG_BIN" c++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror \
+    -target arm-linux-musleabihf -mcpu=cortex_a7 \
     -static -s -o "$OUT" "${SRC[@]}"
 elif command -v arm-linux-gnueabihf-g++ >/dev/null 2>&1; then
   echo "Compilador: $(arm-linux-gnueabihf-g++ --version | head -n 1)"
-  arm-linux-gnueabihf-g++ -std=c++17 -O2 -Wall -Wextra -static -s \
+  arm-linux-gnueabihf-g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -static -s \
     -march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard \
     -o "$OUT" "${SRC[@]}"
 else

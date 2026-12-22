@@ -4,7 +4,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <dirent.h>
 #include <fcntl.h>
+#include <limits>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -406,6 +408,160 @@ static void testFsCopyMoveRemove() {
     CHECK(r.error.find("profunda") != std::string::npos);
     CHECK(isDirPath(deep));
     CHECK_EQ(readFile(cur + "/f.txt"), std::string("fundo"));
+}
+
+struct ReaddirHookGuard {
+    explicit ReaddirHookGuard(fsops_test::ReaddirErrorHook h) {
+        fsops_test::setReaddirErrorHook(h);
+    }
+    ~ReaddirHookGuard() { fsops_test::setReaddirErrorHook(nullptr); }
+    ReaddirHookGuard(const ReaddirHookGuard&) = delete;
+    ReaddirHookGuard& operator=(const ReaddirHookGuard&) = delete;
+};
+
+static std::string g_hookPath;
+static int g_hookHits = 0;
+static int g_hookFailAt = -1;
+
+static void armReaddirError(const std::string& path, int failAtHit) {
+    g_hookPath = path;
+    g_hookHits = 0;
+    g_hookFailAt = failAtHit;
+}
+
+static int failNthReaddir(const char* path, int) {
+    if (g_hookPath != path) return 0;
+    ++g_hookHits;
+    return g_hookHits == g_hookFailAt ? EIO : 0;
+}
+
+static int countEntriesRaw(const std::string& path) {
+    DIR* d = opendir(path.c_str());
+    if (!d) return -1;
+    int n = 0;
+    for (;;) {
+        errno = 0;
+        struct dirent* de = readdir(d);
+        if (!de) break;
+        if (std::strcmp(de->d_name, ".") == 0 || std::strcmp(de->d_name, "..") == 0) continue;
+        ++n;
+    }
+    closedir(d);
+    return n;
+}
+
+// Falha de I/O no meio da leitura de uma pasta nao pode fingir sucesso:
+// listagem falha, copia/mover nao apagam a origem e apagar nao some pela metade.
+static void testFsReaddirErrors() {
+    TempDir t;
+    std::string err;
+    std::string dir = t.path + "/pasta";
+    writeFile(dir + "/a.txt", "aaa");
+    writeFile(dir + "/b.txt", "bbb");
+    writeFile(dir + "/sub/c.txt", "ccc");
+    const int n = countEntriesRaw(dir);
+    CHECK_EQ(n, 3);
+
+    // Listagem: erro no meio descarta o parcial e informa o erro.
+    {
+        armReaddirError(dir, 1);
+        ReaddirHookGuard guard(failNthReaddir);
+        std::vector<DirEntry> out;
+        CHECK(!listDirectory(dir, out, err, true));
+        CHECK(out.empty());
+        CHECK(err.find("ler a pasta") != std::string::npos);
+    }
+
+    // Tamanho da arvore: erro no readdir falha em vez de subestimar.
+    {
+        armReaddirError(dir, 1);
+        ReaddirHookGuard guard(failNthReaddir);
+        err.clear();
+        uint64_t sz = treeSize(dir, err);
+        CHECK_EQ(sz, std::numeric_limits<uint64_t>::max());
+        CHECK(err.find("ler a pasta") != std::string::npos);
+    }
+
+    // Copia: deixa ler a primeira entrada, falha na segunda; destino e limpo e origem fica intacta.
+    {
+        std::string dst = t.path + "/copia_falha";
+        armReaddirError(dir, (n + 1) + 2);
+        ReaddirHookGuard guard(failNthReaddir);
+        FsResult r = copyPath(dir, dst, false);
+        CHECK(!r.ok);
+        CHECK(r.error.find("ler a pasta") != std::string::npos);
+        CHECK(!pathExists(dst));
+        CHECK_EQ(readFile(dir + "/a.txt"), std::string("aaa"));
+        CHECK_EQ(readFile(dir + "/b.txt"), std::string("bbb"));
+        CHECK_EQ(readFile(dir + "/sub/c.txt"), std::string("ccc"));
+    }
+
+    // Mover entre volumes (copiar+apagar): falha na copia mantem a origem inteira.
+    {
+        std::string dst = t.path + "/movida_falha";
+        armReaddirError(dir, (n + 1) + 2);
+        ReaddirHookGuard guard(failNthReaddir);
+        FsResult r = movePath(dir, dst, false, OpCallbacks(), true);
+        CHECK(!r.ok);
+        CHECK(r.error.find("ler a pasta") != std::string::npos);
+        CHECK(!pathExists(dst));
+        CHECK(isDirPath(dir));
+        CHECK_EQ(readFile(dir + "/a.txt"), std::string("aaa"));
+        CHECK_EQ(readFile(dir + "/sub/c.txt"), std::string("ccc"));
+    }
+
+    // Apagar: erro na checagem de profundidade recusa sem remover nada.
+    {
+        std::string alvo = t.path + "/apagar_1";
+        writeFile(alvo + "/x.txt", "x");
+        writeFile(alvo + "/y.txt", "y");
+        writeFile(alvo + "/sub/z.txt", "z");
+        armReaddirError(alvo, 1);
+        ReaddirHookGuard guard(failNthReaddir);
+        FsResult r = removePath(alvo);
+        CHECK(!r.ok);
+        CHECK(r.error.find("ler a pasta") != std::string::npos);
+        CHECK(isDirPath(alvo));
+        CHECK(pathExists(alvo + "/x.txt"));
+        CHECK(pathExists(alvo + "/y.txt"));
+        CHECK(pathExists(alvo + "/sub/z.txt"));
+    }
+
+    // Apagar: erro na remocao para no meio, preserva o restante e nao apaga a pasta raiz.
+    {
+        std::string alvo = t.path + "/apagar_2";
+        writeFile(alvo + "/x.txt", "x");
+        writeFile(alvo + "/y.txt", "y");
+        writeFile(alvo + "/sub/z.txt", "z");
+        const int na = countEntriesRaw(alvo);
+        CHECK_EQ(na, 3);
+        armReaddirError(alvo, (na + 1) + 2);
+        ReaddirHookGuard guard(failNthReaddir);
+        FsResult r = removePath(alvo);
+        CHECK(!r.ok);
+        CHECK(r.error.find("ler a pasta") != std::string::npos);
+        CHECK(isDirPath(alvo));
+        CHECK(countEntriesRaw(alvo) >= 1);
+    }
+
+    // Renomear para hardlink do mesmo inode: se a leitura da pasta falhar, a
+    // checagem conservadora recusa em vez de anunciar sucesso sem renomear.
+    {
+        std::string a = t.path + "/hl_a";
+        std::string b = t.path + "/hl_b";
+        writeFile(a, "h");
+        CHECK_EQ(link(a.c_str(), b.c_str()), 0);
+        armReaddirError(t.path, 1);
+        {
+            ReaddirHookGuard guard(failNthReaddir);
+            FsResult r = renamePath(a, b);
+            CHECK(!r.ok);
+            CHECK(r.error.find("Ja existe") != std::string::npos);
+            CHECK(pathExists(a));
+            CHECK(pathExists(b));
+        }
+        CHECK(renamePath(a, t.path + "/hl_c").ok);
+    }
 }
 
 static void testPolicy() {
@@ -1274,6 +1430,7 @@ int main() {
     runTest("canvas", testCanvas);
     runTest("fs: listagem, tamanhos e nomes", testFsListingAndNames);
     runTest("fs: copiar, mover, remover, renomear", testFsCopyMoveRemove);
+    runTest("fs: erros de leitura de pasta (EIO)", testFsReaddirErrors);
     runTest("policy: raizes gravaveis e symlink", testPolicy);
     runTest("teclado virtual", testKeyboard);
     runTest("gamepad: decoder e repeticao", testGamepadDecoder);

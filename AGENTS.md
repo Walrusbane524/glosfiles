@@ -1,0 +1,116 @@
+# AGENTS.md - glosfiles
+
+Explorador de arquivos em modo texto para o R36S com goodluckOS. Guia curto para
+quem for mexer no codigo; o passo a passo do usuario esta no `README.md`.
+
+## Mapa
+
+- `src/`: C++17 sem ncurses/SDL. `fsops` (copiar/mover/apagar/renomear), `policy`
+  (area gravavel), `app` (telas e acoes), `canvas`/`keyboard`/`input` (terminal e
+  gamepad), `main` (flags e loop).
+- `tests/`: `tests.cpp` (unitarios), `pty_test.py` (ponta a ponta em pseudo-terminal),
+  `install_test.sh` (instalador em HOME temporaria), `app_zip_test.py` (regras do
+  App Installer), `app_installer_real_test.py` (leitor C++ real do PR #103),
+  `check_version.py` (consistencia de versao).
+- `scripts/`: `build-armhf.sh` (Zig 0.17.1 ou `arm-linux-gnueabihf-g++`) e
+  `package.sh` (pacotes classico e App Installer em `dist/`, fora do Git).
+- `packaging/`: instalador classico POSIX, `apps.puppy.entry`, `app.puppy` +
+  `icon.png` do App Installer e arquivos opcionais do Buildroot.
+- `.github/`: CI e template de PR com o portao de revisao.
+
+## Invariantes
+
+- Binario armhf estatico, hard-float, Cortex-A7, sem bibliotecas novas no console.
+- Escrita permitida so em `/home/player` e `/media/external` montado; nunca derivar
+  a area gravavel de `$HOME` (desenvolvimento usa `--allow-write` explicito).
+- Operacoes nao seguem symlink; o componente final e trocado por `rename`/`unlink`.
+  Confirmacao de operacao no TF-2 guarda e revalida a identidade da montagem.
+- FAT32/exFAT: temporario com nome curto no mesmo diretorio, nomes ate 255 bytes,
+  sem caracteres proibidos, limite de 64 niveis para copiar/apagar.
+- Lapso de `readdir` e sempre erro, nunca fim de pasta. O seam
+  `fsops_test::setReaddirErrorHook` existe so para os testes injetarem `EIO`.
+- Terminal 80x30 (fallback 60x20); `Canvas` neutraliza bytes de controle; `SIGTERM`
+  restaura o terminal. No evdev, o botao fisico A chega como `BTN_B` no goodluckOS.
+- Instalador classico e POSIX `sh` (testado com `sh`, `dash` e BusyBox); o comando
+  do App Installer `./glosfiles` roda com a pasta do app como diretorio atual e
+  `TERMINAL=1`.
+
+## Comandos
+
+- `make check-version`: confere a versao nos 6 arquivos (7 pontos com o exemplo do README).
+- `make check`: unitarios + PTY + instalador com `sh`.
+- `make test-sanitize`: unitarios e PTY com ASan + UBSan.
+- `make test-busybox`: instalador com `sh` e utilitarios BusyBox (precisa `busybox`).
+- `make verify-all`: roda os quatro acima e, se houver QEMU e compilador ARM
+  (`ZIG=...` ou no PATH), gera o pacote e roda `make check-app-zip`.
+- `make check-app-zip [QEMU=...] [ZIG=...]`: gera `dist/glosfiles.zip` e o valida
+  pelas regras replicadas, roda o binario sob QEMU se `qemu-arm-static` estiver no
+  PATH/`QEMU` e compila o leitor real do PR #103. Sem QEMU, avisa e valida sem
+  executar o binario ARM.
+- Requisitos extras dos pacotes/testes: `zip`, `unzip`, `file`, `zlib1g-dev`,
+  `busybox`, `qemu-arm-static`, `shellcheck` e rede para baixar o
+  `app-installer.cpp` fixado (ou `--source CAMINHO`).
+
+## Ancora do App Installer (PR #103)
+
+- PR: `https://github.com/CodeZombie/goodluckOS/pull/103`
+- Fork/branch: `muhammedbyk/goodluckOS`, branch `appInstaller`
+- Commit fixado: `a7c9b18e14bdb46e25bd65d7373902e645c5ac12`
+- Arquivo: `rootfs/package/app-installer/app-installer.cpp`
+- SHA-256 do arquivo: `b609a769820bfb6b209fa1940bf7c79e8af4babf1110c903df3de7302c7c3b46`
+
+`tests/app_installer_real_test.py` baixa esse arquivo, confere o SHA-256, extrai
+os trechos reais de leitura/inspecao e compila um harness com zlib. Se o PR mudar,
+atualize a ancora nos dois testes (`app_zip_test.py` e `app_installer_real_test.py`)
+e neste arquivo; nao afrouxe o SHA-256 sem revisar o diff do PR.
+
+## Riscos aceitos e pendencias
+
+Leia antes de fechar mudancas: `REVISAO.md` (tabela de achados, riscos residuais)
+e `README.md` (secao "Limitacoes e o que falta verificar no aparelho real").
+Pontos que continuam sem prova: R36S fisico (gamepad, `tty1`, SD, TF-2), FAT32 real,
+tela do App Installer/launcher do PR, build completo via Buildroot. Nao declare
+esses itens como verificados.
+
+## Portao de revisao (obrigatorio antes de entregar)
+
+Vale para qualquer mudanca que toque sistema de arquivos (`src/fsops.*`,
+`src/policy.*`), terminal/entrada (`src/canvas.*`, `src/keyboard.*`, `src/input.*`,
+`src/app.*`) ou instalador/empacotamento (`packaging/**`, `scripts/**`,
+`tests/install_test.sh`, `tests/app_zip_test.py`, `tests/app_installer_real_test.py`).
+Antes de fechar a entrega ou abrir PR:
+
+1. Rode `make verify-all` (ou `make check-version check test-sanitize test-busybox`
+   e `make check-app-zip QEMU=... ZIG=...`). Teste obrigatorio que falhar ou for
+   pulado sem justificativa bloqueia a entrega. Registre no PR/REVISAO o que nao
+   pode ser testado aqui (ex.: hardware).
+2. **Revisao independente, frente 1 - seguranca e correcao:** leia o diff e o
+   codigo afetado procurando limpeza parcial em erro/cancelamento, falta de
+   checagem de `readdir`/`errno`, follow de symlink, estouro de nome/tamanho,
+   corrida na troca/remocao do TF-2, vazamento de recurso, UB e sanitizacao de
+   sequencias de controle no terminal.
+3. **Revisao independente, frente 2 - instalacao e especificacao:** confira cada
+   afirmacao de `README.md`/`REVISAO.md` contra o codigo e os testes; valide o
+   instalador com `sh`/`dash`/BusyBox (idempotencia, hash, desinstalacao, CRLF/BOM,
+   menu ausente, `--sd`), o zip do App Installer (zip64/senha/link/traversal/CRC/
+   icone/espaco) e a versao nos 6 arquivos com `make check-version`.
+4. Checklist de casos limite a conferir quando o diff tocar a area: nomes de 1,
+   240 e 255 bytes; `.`/`..`/ocultos; symlink solto, laco e fuga; sem espaco e sem
+   permissao; `EIO` no meio de `readdir`; cancelar no meio da copia/movida; pasta
+   ou symlink no destino; profundidade 64/65/67; hardlink e rename so de caixa;
+   TF-2 removido/trocado antes do OK; UTF-8 invalido e C0/C1; 80x30 e 60x20;
+   `SIGTERM`; A/B trocado; instalador interrompido e repetido; zip corrompido.
+5. Achou defeito? Corrija, adicione regressao em `tests/`, atualize `REVISAO.md`
+   e repita os passos 1 a 4. Nao feche com teste vermelho ou pendencia escondida.
+
+## Versao e release
+
+`make check-version` exige a mesma versao em: `src/main.cpp`, `packaging/app.puppy`,
+`packaging/rootfs/package/glosfiles/glosfiles.mk`, `packaging/LEIA-ME.txt`,
+`README.md` (versao atual e exemplo de `app.puppy`) e `REVISAO.md` (titulo).
+
+Checklist de release: atualizar os 6 lugares, rodar `make verify-all` (e
+`make check-app-zip QEMU=... ZIG=...`), criar commit e tag `vX.Y.Z`, enviar ao
+GitHub e anexar na release `dist/glosfiles.zip`, `glosfiles.zip.sha256`,
+`glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` e `dist/glosfiles-armhf`. Anote
+em `REVISAO.md` o que foi verificado e o que ficou pendente no hardware.

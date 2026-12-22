@@ -73,3 +73,12 @@ FsResult createDirectory(const std::string& path);
 
 // Verifica se o ponto de montagem aparece em /proc/self/mountinfo.
 bool mountTableContains(const std::string& mountPoint);
+
+// Ponto de injecao de falha usado apenas pelos testes. O hook recebe o caminho
+// da pasta e o numero da chamada a readdir (0, 1, 2...) e devolve 0 para seguir
+// normalmente ou um errno (ex.: EIO) para simular falha de leitura. Em producao
+// o ponteiro fica nulo.
+namespace fsops_test {
+using ReaddirErrorHook = int (*)(const char* path, int callIndex);
+void setReaddirErrorHook(ReaddirErrorHook hook);
+}  // namespace fsops_test
