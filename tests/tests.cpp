@@ -1,0 +1,1141 @@
+#include <algorithm>
+#include <cerrno>
+#include <climits>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <fcntl.h>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <linux/input.h>
+#include <string>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
+
+#include "../src/actions.hpp"
+#include "../src/app.hpp"
+#include "../src/canvas.hpp"
+#include "../src/fsops.hpp"
+#include "../src/input.hpp"
+#include "../src/keyboard.hpp"
+#include "../src/pathutil.hpp"
+#include "../src/policy.hpp"
+
+namespace fs = std::filesystem;
+
+static int g_checks = 0;
+static int g_failures = 0;
+static std::string g_current;
+
+#define CHECK(cond)                                                                      \
+    do {                                                                                 \
+        ++g_checks;                                                                      \
+        if (!(cond)) {                                                                   \
+            ++g_failures;                                                                \
+            std::cerr << "  FALHOU [" << g_current << "] " << __FILE__ << ":" << __LINE__ \
+                      << ": " #cond "\n";                                                \
+        }                                                                                \
+    } while (0)
+
+#define CHECK_EQ(a, b)                                                                          \
+    do {                                                                                        \
+        ++g_checks;                                                                             \
+        auto _va = (a);                                                                         \
+        auto _vb = (b);                                                                         \
+        if (!(_va == _vb)) {                                                                    \
+            ++g_failures;                                                                       \
+            std::cerr << "  FALHOU [" << g_current << "] " << __FILE__ << ":" << __LINE__       \
+                      << ": " #a " == " #b " (obtido: '" << _va << "', esperado: '" << _vb      \
+                      << "')\n";                                                                \
+        }                                                                                       \
+    } while (0)
+
+static std::ostream& operator<<(std::ostream& os, App::Mode m) {
+    return os << static_cast<int>(m);
+}
+
+static void runTest(const std::string& name, void (*fn)()) {
+    g_current = name;
+    int before = g_failures;
+    fn();
+    std::cout << (g_failures == before ? "ok   " : "FALHA") << " " << name << "\n";
+}
+
+struct TempDir {
+    std::string path;
+    TempDir() {
+        std::string templ = "/tmp/opencode/glosfiles-test-XXXXXX";
+        std::vector<char> buf(templ.begin(), templ.end());
+        buf.push_back('\0');
+        char* p = mkdtemp(buf.data());
+        if (!p) {
+            std::perror("mkdtemp");
+            std::exit(1);
+        }
+        path = p;
+    }
+    ~TempDir() {
+        std::error_code ec;
+        fs::remove_all(path, ec);
+    }
+};
+
+static void writeFile(const std::string& path, const std::string& content, mode_t mode = 0644) {
+    fs::create_directories(fs::path(path).parent_path());
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out.write(content.data(), static_cast<std::streamsize>(content.size()));
+    out.close();
+    chmod(path.c_str(), mode);
+}
+
+static std::string readFile(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::string s((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return s;
+}
+
+static bool pathExists(const std::string& path) {
+    struct stat st;
+    return lstat(path.c_str(), &st) == 0;
+}
+
+static bool isDirPath(const std::string& path) {
+    struct stat st;
+    return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+static void testPathutil() {
+    using namespace pathutil;
+    CHECK_EQ(normalizeAbsolute("/a//b/./c/../d", "/"), std::string("/a/b/d"));
+    CHECK_EQ(normalizeAbsolute("x/y", "/base"), std::string("/base/x/y"));
+    CHECK_EQ(normalizeAbsolute("../../..", "/base"), std::string("/"));
+    CHECK_EQ(join("/", "a"), std::string("/a"));
+    CHECK_EQ(join("/home/player", "roms"), std::string("/home/player/roms"));
+    CHECK_EQ(parent("/a/b/c"), std::string("/a/b"));
+    CHECK_EQ(parent("/a"), std::string("/"));
+    CHECK_EQ(parent("/"), std::string("/"));
+    CHECK_EQ(base("/a/b/c"), std::string("c"));
+    CHECK_EQ(base("/"), std::string("/"));
+    CHECK(isUnder("/home/player/roms", "/home/player"));
+    CHECK(isUnder("/home/player", "/home/player"));
+    CHECK(!isUnder("/home/player2", "/home/player"));
+    CHECK(!isUnder("/etc", "/home/player"));
+    CHECK(isUnder("/anything", "/"));
+    CHECK_EQ(formatSize(0), std::string("0 B"));
+    CHECK_EQ(formatSize(1024), std::string("1.0 KB"));
+    CHECK_EQ(formatSize(1536), std::string("1.5 KB"));
+    CHECK_EQ(formatSize(1024ULL * 1024 * 10), std::string("10 MB"));
+    CHECK_EQ(displayWidth("ação"), static_cast<size_t>(4));
+    CHECK_EQ(fitRight("abcdef", 4), std::string("abc~"));
+    CHECK_EQ(fitLeft("abcdef", 4), std::string("...f"));
+    CHECK_EQ(padRight("ab", 4), std::string("ab  "));
+    CHECK_EQ(padLeft("ab", 4), std::string("  ab"));
+    auto parts = parseColonList("/a:/b::/c");
+    CHECK_EQ(parts.size(), static_cast<size_t>(3));
+    CHECK_EQ(formatDate(0, true).size(), static_cast<size_t>(16));
+}
+
+static void testCanvas() {
+    Canvas c(10, 3);
+    c.text(0, 0, "abçd");
+    c.text(0, 1, "x\ny", 0, 5);
+    auto lines = c.plain();
+    CHECK_EQ(pathutil::displayWidth(lines[0]), static_cast<size_t>(10));
+    CHECK_EQ(lines[1][0], 'x');
+    CHECK_EQ(lines[1][1], '?');
+    CHECK_EQ(lines[1][2], 'y');
+    c.fillRect(2, 2, 3, 1, '#', ST_RED | ST_INVERSE);
+    lines = c.plain();
+    CHECK_EQ(lines[2].substr(2, 3), std::string("###"));
+    c.set(100, 100, 'z');  // fora dos limites, ignorado
+    Canvas small(3, 1);
+    small.text(0, 0, "abcdef", 0, 2);
+    CHECK_EQ(small.plain()[0], std::string("ab "));
+    std::string ansi = small.render(true);
+    CHECK(ansi.find("\x1b[") == 0);
+    Canvas col(4, 1);
+    col.text(0, 0, "x", ST_RED);
+    CHECK(col.render(true).find(";31") != std::string::npos);
+    CHECK(col.render(false).find(";31") == std::string::npos);
+}
+
+static void testFsListingAndNames() {
+    TempDir t;
+    writeFile(t.path + "/zeta.txt", "z");
+    writeFile(t.path + "/Alpha.txt", "a");
+    writeFile(t.path + "/.hidden", "h");
+    writeFile(t.path + "/dir/nested.txt", "nested");
+    writeFile(t.path + "/dir/sub/x.txt", "x");
+    CHECK_EQ(symlink("zeta.txt", (t.path + "/link").c_str()), 0);
+
+    std::vector<DirEntry> entries;
+    std::string err;
+    CHECK(listDirectory(t.path, entries, err, false));
+    CHECK_EQ(entries.size(), static_cast<size_t>(4));
+    CHECK(entries[0].isDir);
+    CHECK_EQ(entries[0].name, std::string("dir"));
+    CHECK_EQ(entries[1].name, std::string("Alpha.txt"));
+    CHECK_EQ(entries[2].name, std::string("link"));
+    CHECK(entries[2].isSymlink);
+    CHECK_EQ(entries[2].typeChar(), static_cast<unsigned char>('L'));
+    CHECK_EQ(entries[3].name, std::string("zeta.txt"));
+    CHECK(listDirectory(t.path, entries, err, true));
+    CHECK_EQ(entries.size(), static_cast<size_t>(5));
+
+    DirEntry de;
+    CHECK(statEntry(t.path + "/dir", de, err));
+    CHECK(de.isDir);
+    CHECK_EQ(de.typeChar(), static_cast<unsigned char>('D'));
+    CHECK(!statEntry(t.path + "/naoexiste", de, err));
+    CHECK(err.find("nao") != std::string::npos || !err.empty());
+
+    VolumeInfo vol;
+    CHECK(statVolume(t.path, vol, err));
+    CHECK(vol.ok);
+    CHECK(vol.total > 0);
+    CHECK(vol.freeAvail > 0);
+
+    uint64_t sz = treeSize(t.path + "/dir", err);
+    CHECK_EQ(sz, static_cast<uint64_t>(7));
+    CHECK(!fsTypeAt(t.path).empty());
+    CHECK(mountTableContains("/"));
+    CHECK(!mountTableContains("/caminho/que/nao/existe/montado"));
+
+    CHECK(!validateName("", false, err));
+    CHECK(!validateName(".", false, err));
+    CHECK(!validateName("..", false, err));
+    CHECK(!validateName("a/b", false, err));
+    CHECK(!validateName(" comeco", false, err));
+    CHECK(!validateName("fim ", false, err));
+    CHECK(!validateName(std::string(256, 'a'), false, err));
+    CHECK(!validateName("a\tb", false, err));
+    CHECK(validateName("jogo legal (USA).zip", false, err));
+    CHECK(!validateName("a:b", true, err));
+    CHECK(!validateName("a?b", true, err));
+    CHECK(!validateName("fim.", true, err));
+    CHECK(validateName("a:b", false, err));
+}
+
+static void testFsCopyMoveRemove() {
+    TempDir t;
+    std::string src = t.path + "/src";
+    std::string dst = t.path + "/dst";
+    writeFile(src + "/a.txt", "conteudo-a", 0644);
+    writeFile(src + "/sub/b.bin", std::string(100000, 'B'), 0751);
+    CHECK_EQ(symlink("a.txt", (src + "/link_a").c_str()), 0);
+    fs::create_directories(dst);
+
+    std::string err;
+    FsResult r = copyPath(src, dst + "/copia", false);
+    CHECK(r.ok);
+    CHECK_EQ(readFile(dst + "/copia/a.txt"), std::string("conteudo-a"));
+    CHECK_EQ(readFile(dst + "/copia/sub/b.bin").size(), static_cast<size_t>(100000));
+    struct stat st;
+    CHECK(lstat((dst + "/copia/link_a").c_str(), &st) == 0 && S_ISLNK(st.st_mode));
+    CHECK(lstat((dst + "/copia/sub/b.bin").c_str(), &st) == 0);
+    CHECK((st.st_mode & 0111) != 0);
+
+    r = copyPath(src, dst + "/copia", false);
+    CHECK(!r.ok);
+    CHECK(r.error.find("existe") != std::string::npos);
+    r = copyPath(src, src + "/inside", false);
+    CHECK(!r.ok);
+    CHECK(r.error.find("dentro") != std::string::npos);
+    // Destino dentro da origem via link simbolico tambem e recusado
+    std::string linkSub = t.path + "/link_sub";
+    CHECK_EQ(symlink((src + "/sub").c_str(), linkSub.c_str()), 0);
+    r = copyPath(src, linkSub + "/copia", false);
+    CHECK(!r.ok);
+    CHECK(r.error.find("dentro") != std::string::npos);
+    CHECK(!pathExists(src + "/sub/copia"));
+    unlink(linkSub.c_str());
+    r = copyPath(src + "/a.txt", src + "/a.txt", false);
+    CHECK(!r.ok);
+
+    // Sobrescrita de arquivo
+    writeFile(dst + "/alvo.txt", "velho");
+    r = copyPath(src + "/a.txt", dst + "/alvo.txt", false);
+    CHECK(!r.ok);
+    r = copyPath(src + "/a.txt", dst + "/alvo.txt", true);
+    CHECK(r.ok);
+    CHECK_EQ(readFile(dst + "/alvo.txt"), std::string("conteudo-a"));
+
+    // Cancelamento de arquivo grande deixa temporario
+    std::string big = t.path + "/big.bin";
+    writeFile(big, std::string(400000, 'Z'));
+    bool cancel = false;
+    OpCallbacks cb;
+    cb.progress = [&](uint64_t done, uint64_t, const std::string&) {
+        if (done > 0) cancel = true;
+    };
+    cb.cancelled = [&]() { return cancel; };
+    r = copyPath(big, dst + "/big_copia.bin", false, cb);
+    CHECK(!r.ok);
+    CHECK(r.cancelled);
+    CHECK(!pathExists(dst + "/big_copia.bin"));
+    std::vector<DirEntry> de;
+    CHECK(listDirectory(dst, de, err, true));
+    bool leftover = false;
+    for (const auto& e : de) {
+        if (e.name.find("glosfiles") != std::string::npos) leftover = true;
+    }
+    CHECK(!leftover);
+
+    // Cancelamento de pasta remove o que ja foi criado
+    cancel = true;
+    r = copyPath(src, dst + "/cancela_dir", false, cb);
+    CHECK(!r.ok);
+    CHECK(r.cancelled);
+    CHECK(!pathExists(dst + "/cancela_dir"));
+
+    // Espaco insuficiente: arquivo esparso gigante falha antes de copiar
+    std::string sparse = t.path + "/sparse.bin";
+    {
+        int fd = open(sparse.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0644);
+        CHECK(fd >= 0);
+        if (fd >= 0) {
+            CHECK_EQ(truncate(sparse.c_str(), static_cast<off_t>(1LL << 42)), 0);
+            close(fd);
+        }
+    }
+    r = copyPath(sparse, dst + "/sparse_copia.bin", false);
+    CHECK(!r.ok);
+    CHECK(r.error.find("Espaco insuficiente") != std::string::npos);
+    CHECK(!pathExists(dst + "/sparse_copia.bin"));
+    unlink(sparse.c_str());
+
+    // Mover (rename) e sobrescrita
+    writeFile(t.path + "/mover.txt", "mover");
+    r = movePath(t.path + "/mover.txt", t.path + "/movido.txt", false);
+    CHECK(r.ok);
+    CHECK(!pathExists(t.path + "/mover.txt"));
+    CHECK_EQ(readFile(t.path + "/movido.txt"), std::string("mover"));
+    writeFile(t.path + "/outro.txt", "outro");
+    r = movePath(t.path + "/outro.txt", t.path + "/movido.txt", false);
+    CHECK(!r.ok);
+    r = movePath(t.path + "/outro.txt", t.path + "/movido.txt", true);
+    CHECK(r.ok);
+    CHECK_EQ(readFile(t.path + "/movido.txt"), std::string("outro"));
+
+    // Mover forcando copiar+apagar (simula EXDEV)
+    writeFile(t.path + "/cross_src.txt", "cross");
+    r = movePath(t.path + "/cross_src.txt", t.path + "/cross_dst.txt", false, OpCallbacks(), true);
+    CHECK(r.ok);
+    CHECK(!pathExists(t.path + "/cross_src.txt"));
+    CHECK_EQ(readFile(t.path + "/cross_dst.txt"), std::string("cross"));
+
+    // Mover pasta forcando fallback
+    r = movePath(src, t.path + "/src_movida", false, OpCallbacks(), true);
+    CHECK(r.ok);
+    CHECK(!pathExists(src));
+    CHECK_EQ(readFile(t.path + "/src_movida/a.txt"), std::string("conteudo-a"));
+
+    // rename e mkdir
+    r = createDirectory(t.path + "/nova");
+    CHECK(r.ok);
+    CHECK(isDirPath(t.path + "/nova"));
+    r = createDirectory(t.path + "/nova");
+    CHECK(!r.ok);
+    r = renamePath(t.path + "/nova", t.path + "/renomeada");
+    CHECK(r.ok);
+    CHECK(isDirPath(t.path + "/renomeada"));
+    writeFile(t.path + "/renomeada/arquivo", "x");
+    writeFile(t.path + "/ja_existe", "y");
+    r = renamePath(t.path + "/renomeada/arquivo", t.path + "/ja_existe");
+    CHECK(!r.ok);
+
+    // remover arquivo, symlink (nao segue), pasta recursiva
+    CHECK(removePath(t.path + "/ja_existe").ok);
+    CHECK(!pathExists(t.path + "/ja_existe"));
+    CHECK(removePath(t.path + "/renomeada").ok);
+    CHECK(!pathExists(t.path + "/renomeada"));
+    CHECK(!removePath(t.path + "/nao_existe").ok);
+    CHECK(!removePath("/").ok);
+}
+
+static void testPolicy() {
+    TempDir t;
+    std::string root = t.path + "/home";
+    std::string outside = t.path + "/fora";
+    fs::create_directories(root + "/sub");
+    fs::create_directories(outside);
+    CHECK_EQ(symlink(outside.c_str(), (root + "/escape").c_str()), 0);
+
+    bool mounted = false;
+    Policy pol({root, "/media/external"}, [&](const std::string& mp) {
+        return mp == "/media/external" ? mounted : true;
+    });
+    std::string reason;
+    CHECK(pol.isWritable(root + "/novo.txt", reason));
+    CHECK(pol.isWritable(root + "/sub/novo.txt", reason));
+    CHECK(!pol.isWritable(root, reason));
+    CHECK(!pol.isWritable(outside + "/x", reason));
+    CHECK(reason.find("Somente leitura") != std::string::npos);
+    CHECK(!pol.isWritable(root + "/escape/novo.txt", reason));
+    CHECK(reason.find("fora") != std::string::npos || reason.find("Somente leitura") != std::string::npos);
+    CHECK(!pol.isWritable("/media/external/roms/x", reason));
+    CHECK(reason.find("TF-2") != std::string::npos);
+    CHECK(!pol.isWritable("/etc/passwd", reason));
+    CHECK(pol.rootsSummary().find(root) != std::string::npos);
+}
+
+static bool kbGoto(VirtualKeyboard& kb, const std::string& label) {
+    for (int iter = 0; iter < 300; ++iter) {
+        const auto& rows = kb.rows();
+        int curR = kb.selRow();
+        int curC = kb.selCol();
+        if (curR >= 0 && curR < static_cast<int>(rows.size())) {
+            const auto& row = rows[curR];
+            if (curC >= 0 && curC < static_cast<int>(row.size()) && row[curC].label == label) {
+                return true;
+            }
+        }
+        int tr = -1, tc = -1;
+        for (int r = 0; r < static_cast<int>(rows.size()) && tr < 0; ++r) {
+            for (int c = 0; c < static_cast<int>(rows[r].size()); ++c) {
+                if (rows[r][c].label == label) {
+                    tr = r;
+                    tc = c;
+                    break;
+                }
+            }
+        }
+        if (tr < 0) return false;
+        if (curR != tr) {
+            if (curR < tr) kb.moveDown();
+            else kb.moveUp();
+        } else if (curC != tc) {
+            if (curC < tc) kb.moveRight();
+            else kb.moveLeft();
+        }
+    }
+    return false;
+}
+
+static void testKeyboard() {
+    VirtualKeyboard kb("abc");
+    CHECK_EQ(kb.text(), std::string("abc"));
+    CHECK_EQ(kb.caret(), static_cast<size_t>(3));
+    CHECK(kbGoto(kb, "d"));
+    CHECK(kb.activate() == KbResult::None);
+    CHECK_EQ(kb.text(), std::string("abcd"));
+    CHECK(kbGoto(kb, "APAGAR"));
+    CHECK(kb.activate() == KbResult::None);
+    CHECK_EQ(kb.text(), std::string("abc"));
+    CHECK(kbGoto(kb, "SHIFT"));
+    CHECK(kb.activate() == KbResult::None);
+    CHECK(kb.shift());
+    CHECK(kbGoto(kb, "A"));
+    CHECK(kb.activate() == KbResult::None);
+    CHECK_EQ(kb.text(), std::string("abcA"));
+    CHECK(kbGoto(kb, "123"));
+    CHECK(kb.activate() == KbResult::None);
+    CHECK_EQ(kb.page(), 1);
+    CHECK(kbGoto(kb, "!"));
+    CHECK(kb.activate() == KbResult::None);
+    CHECK_EQ(kb.text(), std::string("abcA!"));
+    CHECK(kbGoto(kb, "LIMPAR"));
+    CHECK(kb.activate() == KbResult::None);
+    CHECK_EQ(kb.text(), std::string(""));
+    CHECK(kbGoto(kb, "ABC"));
+    CHECK(kb.activate() == KbResult::None);
+    CHECK_EQ(kb.page(), 0);
+    // Shift continua ligado depois de voltar; desliga para digitar minusculas.
+    CHECK(kbGoto(kb, "SHIFT"));
+    kb.activate();
+    CHECK(!kb.shift());
+    CHECK(kbGoto(kb, "a"));
+    kb.activate();
+    CHECK(kbGoto(kb, "b"));
+    kb.activate();
+    CHECK_EQ(kb.text(), std::string("ab"));
+    CHECK(kbGoto(kb, "<"));
+    kb.activate();
+    CHECK_EQ(kb.caret(), static_cast<size_t>(1));
+    CHECK(kbGoto(kb, "x"));
+    kb.activate();
+    CHECK_EQ(kb.text(), std::string("axb"));
+    CHECK(kbGoto(kb, ">"));
+    kb.activate();
+    CHECK_EQ(kb.caret(), static_cast<size_t>(3));
+    CHECK(kbGoto(kb, "OK"));
+    CHECK(kb.activate() == KbResult::Submit);
+    CHECK(kbGoto(kb, "CANCELAR"));
+    CHECK(kb.activate() == KbResult::Cancel);
+
+    VirtualKeyboard utf("aç");
+    CHECK_EQ(utf.text().size(), static_cast<size_t>(3));
+    CHECK(kbGoto(utf, "APAGAR"));
+    utf.activate();
+    CHECK_EQ(utf.text(), std::string("a"));
+    CHECK(utf.caret() == 1);
+
+    VirtualKeyboard space("");
+    CHECK(kbGoto(space, "ESPACO"));
+    space.activate();
+    CHECK_EQ(space.text(), std::string(" "));
+}
+
+static void testGamepadDecoder() {
+    std::vector<RawInputEvent> out;
+    GamepadDecoder dec;
+    dec.onEvent(EV_KEY, BTN_B, 1, out);
+    CHECK_EQ(out.size(), static_cast<size_t>(1));
+    CHECK(out[0].action == Action::Ok && out[0].pressed);
+    out.clear();
+    dec.onEvent(EV_KEY, BTN_B, 0, out);
+    CHECK_EQ(out.size(), static_cast<size_t>(1));
+    CHECK(out[0].action == Action::Ok && !out[0].pressed);
+    out.clear();
+    dec.onEvent(EV_KEY, BTN_A, 1, out);
+    CHECK(!out.empty() && out[0].action == Action::Back && out[0].pressed);
+    out.clear();
+    dec.onEvent(EV_KEY, BTN_X, 1, out);
+    CHECK(!out.empty() && out[0].action == Action::Copy);
+    out.clear();
+    dec.onEvent(EV_KEY, BTN_Y, 1, out);
+    CHECK(!out.empty() && out[0].action == Action::Move);
+    out.clear();
+    dec.onEvent(EV_KEY, BTN_TL, 1, out);
+    CHECK(!out.empty() && out[0].action == Action::PageUp);
+    out.clear();
+    dec.onEvent(EV_KEY, BTN_TR, 1, out);
+    CHECK(!out.empty() && out[0].action == Action::PageDown);
+    out.clear();
+    dec.onEvent(EV_KEY, BTN_SELECT, 1, out);
+    CHECK(!out.empty() && out[0].action == Action::Places);
+    out.clear();
+    dec.onEvent(EV_KEY, BTN_START, 1, out);
+    CHECK(!out.empty() && out[0].action == Action::Menu);
+    out.clear();
+    dec.onEvent(EV_KEY, BTN_DPAD_UP, 1, out);
+    CHECK(!out.empty() && out[0].action == Action::Up);
+    out.clear();
+    dec.onEvent(EV_KEY, BTN_DPAD_UP, 2, out);
+    CHECK(out.empty());
+    dec.onEvent(EV_KEY, KEY_A, 1, out);
+    CHECK(out.empty());
+
+    out.clear();
+    GamepadDecoder swapped(true);
+    swapped.onEvent(EV_KEY, BTN_A, 1, out);
+    CHECK(!out.empty() && out[0].action == Action::Ok);
+    out.clear();
+    swapped.onEvent(EV_KEY, BTN_B, 1, out);
+    CHECK(!out.empty() && out[0].action == Action::Back);
+
+    // Stick analogico 0..255 (driver do R36S)
+    out.clear();
+    GamepadDecoder stick;
+    stick.setAxisRange(ABS_X, 0, 255);
+    stick.setAxisRange(ABS_Y, 0, 255);
+    stick.onEvent(EV_ABS, ABS_X, 127, out);
+    stick.onEvent(EV_ABS, ABS_Y, 127, out);
+    CHECK(out.empty());
+    stick.onEvent(EV_ABS, ABS_X, 255, out);
+    CHECK(!out.empty() && out.back().action == Action::Right && out.back().pressed);
+    out.clear();
+    stick.onEvent(EV_ABS, ABS_X, 170, out);  // ainda acima da soltura (8000)
+    CHECK(out.empty());
+    stick.onEvent(EV_ABS, ABS_X, 127, out);
+    CHECK(!out.empty() && out.back().action == Action::Right && !out.back().pressed);
+    out.clear();
+    stick.onEvent(EV_ABS, ABS_Y, 0, out);
+    CHECK(!out.empty() && out.back().action == Action::Up && out.back().pressed);
+    out.clear();
+    stick.onEvent(EV_ABS, ABS_Y, 127, out);
+    CHECK(!out.empty() && out.back().action == Action::Up && !out.back().pressed);
+
+    out.clear();
+    GamepadDecoder hat;
+    hat.onEvent(EV_ABS, ABS_HAT0X, -1, out);
+    CHECK(!out.empty() && out.back().action == Action::Left && out.back().pressed);
+    out.clear();
+    hat.onEvent(EV_ABS, ABS_HAT0X, 0, out);
+    CHECK(!out.empty() && out.back().action == Action::Left && !out.back().pressed);
+
+    // RepeatFilter
+    RepeatFilter rf;
+    out.clear();
+    auto a = rf.process({Action::Down, true}, 1000);
+    CHECK_EQ(a.size(), static_cast<size_t>(1));
+    CHECK(a[0] == Action::Down);
+    CHECK(rf.tick(1349).empty());
+    a = rf.tick(1350);
+    CHECK_EQ(a.size(), static_cast<size_t>(1));
+    CHECK(a[0] == Action::Down);
+    CHECK(rf.tick(1409).empty());
+    a = rf.tick(1410);
+    CHECK_EQ(a.size(), static_cast<size_t>(1));
+    a = rf.process({Action::Down, false}, 1420);
+    CHECK(a.empty());
+    CHECK(rf.tick(2000).empty());
+    a = rf.process({Action::Ok, true}, 2000);
+    CHECK_EQ(a.size(), static_cast<size_t>(1));
+    CHECK(a[0] == Action::Ok);
+    a = rf.process({Action::Ok, false}, 2001);
+    CHECK(a.empty());
+    // Duas fontes na mesma direcao: so solta quando as duas soltam
+    a = rf.process({Action::Left, true}, 3000);
+    CHECK_EQ(a.size(), static_cast<size_t>(1));
+    a = rf.process({Action::Left, true}, 3010);
+    CHECK(a.empty());
+    a = rf.process({Action::Left, false}, 3020);
+    CHECK(a.empty());
+    a = rf.process({Action::Left, false}, 3030);
+    CHECK(a.empty());
+    CHECK(rf.tick(3400).empty());
+    // Troca de direcao
+    rf.reset();
+    a = rf.process({Action::Up, true}, 5000);
+    CHECK_EQ(a.size(), static_cast<size_t>(1));
+    a = rf.process({Action::Right, true}, 5010);
+    CHECK_EQ(a.size(), static_cast<size_t>(1));
+    CHECK(a[0] == Action::Right);
+    a = rf.process({Action::Right, false}, 5020);
+    // Up ainda esta pressionado, entao volta a repetir Up
+    CHECK_EQ(a.size(), static_cast<size_t>(1));
+    CHECK(a[0] == Action::Up);
+}
+
+// ------------------------------------------------------------------ helpers App
+
+static bool appGotoKey(App& app, const std::string& label) {
+    for (int iter = 0; iter < 500; ++iter) {
+        const auto& kb = app.keyboard();
+        const auto& rows = kb.rows();
+        int r = kb.selRow(), c = kb.selCol();
+        if (r >= 0 && r < static_cast<int>(rows.size()) && c >= 0 &&
+            c < static_cast<int>(rows[r].size()) && rows[r][c].label == label) {
+            return true;
+        }
+        int tr = -1, tc = -1;
+        for (int rr = 0; rr < static_cast<int>(rows.size()) && tr < 0; ++rr) {
+            for (int cc = 0; cc < static_cast<int>(rows[rr].size()); ++cc) {
+                if (rows[rr][cc].label == label) {
+                    tr = rr;
+                    tc = cc;
+                    break;
+                }
+            }
+        }
+        if (tr < 0) return false;
+        if (r != tr) {
+            app.handle(r < tr ? Action::Down : Action::Up);
+        } else if (c != tc) {
+            app.handle(c < tc ? Action::Right : Action::Left);
+        }
+    }
+    return false;
+}
+
+static void appType(App& app, const std::string& text) {
+    for (char ch : text) {
+        std::string label = (ch == ' ') ? "ESPACO" : std::string(1, ch);
+        CHECK(appGotoKey(app, label));
+        app.handle(Action::Ok);
+    }
+}
+
+static bool appChooseMenu(App& app, const std::string& label) {
+    const auto& labels = app.menuLabels();
+    int idx = -1;
+    for (int i = 0; i < static_cast<int>(labels.size()); ++i) {
+        if (labels[i] == label) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx < 0) return false;
+    for (int guard = 0; guard < 50; ++guard) {
+        if (app.menuSelected() == idx) {
+            app.handle(Action::Ok);
+            return true;
+        }
+        if (app.menuSelected() < idx) app.handle(Action::Down);
+        else app.handle(Action::Up);
+    }
+    return false;
+}
+
+static AppConfig baseCfg(const std::string& home, const std::string& other,
+                         std::vector<std::string> roots, bool* mountedFlag = nullptr) {
+    AppConfig cfg;
+    cfg.home = home;
+    cfg.writableRoots = std::move(roots);
+    cfg.leftPath = home;
+    cfg.rightPath = other;
+    if (mountedFlag) {
+        bool* m = mountedFlag;
+        cfg.isMounted = [m](const std::string&) { return *m; };
+    } else {
+        cfg.isMounted = [](const std::string&) { return false; };
+    }
+    return cfg;
+}
+
+static void testAppNavigation() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    std::string other = t.path + "/other";
+    writeFile(home + "/alpha_dir/inside.txt", "x");
+    writeFile(home + "/beta.txt", "b");
+    writeFile(home + "/.hidden", "h");
+    writeFile(home + "/many/f00.txt", "0");
+    for (int i = 1; i < 30; ++i) {
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "f%02d.txt", i);
+        writeFile(home + "/many/" + buf, "x");
+    }
+    writeFile(home + "/roms/gba/game.gba", "rom");
+    writeFile(home + "/.config/retroarch/saves/s.sav", "s");
+    writeFile(home + "/.config/retroarch/states/st.bin", "st");
+    writeFile(other + "/gamma.txt", "g");
+    writeFile(other + "/zeta.txt", "z");
+    bool mounted = false;
+    App app(baseCfg(home, other, {home, other}, &mounted));
+    app.setTerminalSize(80, 30);
+    CHECK_EQ(app.panelPath(0), home);
+    CHECK_EQ(app.panelPath(1), other);
+    CHECK_EQ(app.panelEntries(0)[0].name, std::string("alpha_dir"));
+    CHECK_EQ(app.panelSelected(0), 0);
+    app.handle(Action::Right);
+    CHECK_EQ(app.activePanel(), 1);
+    app.handle(Action::Left);
+    CHECK_EQ(app.activePanel(), 0);
+
+    // Ok em arquivo so avisa; Ok em pasta entra; Back volta selecionando a pasta
+    CHECK(app.selectByName(0, "beta.txt"));
+    app.handle(Action::Ok);
+    CHECK_EQ(app.panelPath(0), home);
+    CHECK(app.message().find("Use X") != std::string::npos);
+    CHECK(app.selectByName(0, "alpha_dir"));
+    app.handle(Action::Ok);
+    CHECK_EQ(app.panelPath(0), home + "/alpha_dir");
+    CHECK(app.panelEntries(0).size() == 1);
+    app.handle(Action::Back);
+    CHECK_EQ(app.panelPath(0), home);
+    CHECK_EQ(app.selectedName(0), std::string("alpha_dir"));
+
+    // Paginacao e rolagem
+    CHECK(app.selectByName(0, "many"));
+    app.handle(Action::Ok);
+    CHECK_EQ(app.panelPath(0), home + "/many");
+    CHECK_EQ(app.panelSelected(0), 0);
+    app.handle(Action::PageDown);
+    CHECK_EQ(app.panelSelected(0), 24);
+    app.handle(Action::PageDown);
+    CHECK_EQ(app.panelSelected(0), 29);
+    app.handle(Action::PageUp);
+    CHECK_EQ(app.panelSelected(0), 5);
+    Canvas c(80, 30);
+    app.draw(c);
+    auto lines = c.plain();
+    CHECK(lines[3].find("f05.txt") != std::string::npos);
+    app.handle(Action::Back);
+
+    // Mostrar ocultos
+    app.handle(Action::Menu);
+    CHECK(app.mode() == App::Mode::Menu);
+    CHECK(appChooseMenu(app, "Mostrar ocultos: nao"));
+    CHECK(app.mode() == App::Mode::Main);
+    bool foundHidden = false;
+    for (const auto& e : app.panelEntries(0)) {
+        if (e.name == ".hidden") foundHidden = true;
+    }
+    CHECK(foundHidden);
+
+    // Locais
+    app.handle(Action::Places);
+    CHECK(app.mode() == App::Mode::Menu);
+    auto labels = app.menuLabels();
+    bool hasTf2 = false;
+    for (const auto& l : labels) {
+        if (l == "Cartao TF-2") hasTf2 = true;
+    }
+    CHECK(!hasTf2);
+    CHECK(appChooseMenu(app, "ROMs (HOME)"));
+    CHECK_EQ(app.panelPath(0), home + "/roms");
+    CHECK(app.panelEntries(0).size() == 1);
+    mounted = true;
+    app.handle(Action::Places);
+    CHECK(app.mode() == App::Mode::Menu);
+    labels = app.menuLabels();
+    hasTf2 = false;
+    for (const auto& l : labels) {
+        if (l == "Cartao TF-2") hasTf2 = true;
+    }
+    CHECK(hasTf2);
+    CHECK(appChooseMenu(app, "Saves (RetroArch)"));
+    CHECK_EQ(app.panelPath(0), home + "/.config/retroarch/saves");
+    app.handle(Action::Places);
+    CHECK(appChooseMenu(app, "Estados (RetroArch)"));
+    CHECK_EQ(app.panelPath(0), home + "/.config/retroarch/states");
+    app.handle(Action::Places);
+    CHECK(appChooseMenu(app, "Home"));
+    CHECK_EQ(app.panelPath(0), home);
+    app.handle(Action::Places);
+    CHECK(appChooseMenu(app, "Raiz (somente leitura)"));
+    CHECK_EQ(app.panelPath(0), std::string("/"));
+}
+
+static void testAppCopyDirectory() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    std::string other = t.path + "/other";
+    writeFile(home + "/dir/a.txt", "A");
+    writeFile(home + "/dir/sub/b.txt", "B");
+    writeFile(other + "/keep.txt", "k");
+    App app(baseCfg(home, other, {home, other}));
+    app.setTerminalSize(80, 30);
+    CHECK(app.selectByName(0, "dir"));
+    app.handle(Action::Copy);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK_EQ(readFile(other + "/dir/a.txt"), std::string("A"));
+    CHECK_EQ(readFile(other + "/dir/sub/b.txt"), std::string("B"));
+
+    writeFile(home + "/dir/a.txt", "A2");
+    CHECK(app.selectByName(0, "dir"));
+    app.handle(Action::Copy);
+    CHECK_EQ(app.mode(), App::Mode::Message);
+    CHECK_EQ(app.messageTitle(), std::string("Copiar"));
+    app.handle(Action::Ok);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK_EQ(readFile(other + "/dir/a.txt"), std::string("A"));
+}
+
+static void testAppMoveDeleteRename() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    std::string other = t.path + "/other";
+    writeFile(home + "/move.txt", "m");
+    writeFile(home + "/del.txt", "d");
+    writeFile(home + "/deldir/x.txt", "x");
+    writeFile(home + "/old.txt", "r");
+    writeFile(home + "/target.txt", "t");
+    writeFile(other + "/keep.txt", "k");
+    App app(baseCfg(home, other, {home, other}));
+    app.setTerminalSize(80, 30);
+
+    // Mover
+    CHECK(app.selectByName(0, "move.txt"));
+    app.handle(Action::Move);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK(!pathExists(home + "/move.txt"));
+    CHECK_EQ(readFile(other + "/move.txt"), std::string("m"));
+    CHECK(app.message().find("Movido") != std::string::npos);
+
+    // Apagar arquivo: menu > Apagar > confirmacao com Cancelar padrao
+    CHECK(app.selectByName(0, "del.txt"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Apagar"));
+    CHECK_EQ(app.mode(), App::Mode::Confirm);
+    CHECK_EQ(app.confirmButtons()[1], std::string("Apagar"));
+    CHECK_EQ(app.confirmSelected(), 0);
+    app.handle(Action::Ok);  // Cancelar
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK(pathExists(home + "/del.txt"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Apagar"));
+    app.handle(Action::Right);
+    app.handle(Action::Ok);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK(!pathExists(home + "/del.txt"));
+    CHECK(app.message().find("Apagado") != std::string::npos);
+
+    // Apagar pasta recursiva
+    CHECK(app.selectByName(0, "deldir"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Apagar"));
+    app.handle(Action::Right);
+    app.handle(Action::Ok);
+    CHECK(!pathExists(home + "/deldir"));
+
+    // Renomear
+    CHECK(app.selectByName(0, "old.txt"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Renomear"));
+    CHECK_EQ(app.mode(), App::Mode::Keyboard);
+    CHECK_EQ(app.keyboard().text(), std::string("old.txt"));
+    CHECK(appGotoKey(app, "LIMPAR"));
+    app.handle(Action::Ok);
+    CHECK_EQ(app.keyboard().text(), std::string(""));
+    appType(app, "novo.txt");
+    CHECK_EQ(app.keyboard().text(), std::string("novo.txt"));
+    CHECK(appGotoKey(app, "OK"));
+    app.handle(Action::Ok);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK(!pathExists(home + "/old.txt"));
+    CHECK_EQ(readFile(home + "/novo.txt"), std::string("r"));
+    CHECK(app.message().find("Renomeado") != std::string::npos);
+
+    // Renomear para vazio: erro fica no teclado
+    CHECK(app.selectByName(0, "target.txt"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Renomear"));
+    CHECK(appGotoKey(app, "LIMPAR"));
+    app.handle(Action::Ok);
+    CHECK(appGotoKey(app, "OK"));
+    app.handle(Action::Ok);
+    CHECK_EQ(app.mode(), App::Mode::Keyboard);
+    CHECK(!app.keyboardError().empty());
+    app.handle(Action::Back);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK(pathExists(home + "/target.txt"));
+
+    // Nova pasta
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Nova pasta"));
+    CHECK_EQ(app.mode(), App::Mode::Keyboard);
+    CHECK_EQ(app.keyboard().text(), std::string(""));
+    CHECK(appGotoKey(app, "OK"));
+    app.handle(Action::Ok);
+    CHECK_EQ(app.mode(), App::Mode::Keyboard);
+    CHECK(!app.keyboardError().empty());
+    appType(app, "minha pasta");
+    CHECK(appGotoKey(app, "OK"));
+    app.handle(Action::Ok);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK(isDirPath(home + "/minha pasta"));
+    CHECK(app.message().find("Pasta criada") != std::string::npos);
+}
+
+static void testAppErrorsAndLimits() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    std::string other = t.path + "/other";
+    std::string readonly = t.path + "/readonly";
+    writeFile(home + "/file.txt", "x");
+    writeFile(other + "/keep.txt", "k");
+    writeFile(readonly + "/k.txt", "k");
+
+    // Destino fora das raizes gravaveis
+    {
+        App app(baseCfg(home, readonly, {home}));
+        app.setTerminalSize(80, 30);
+        CHECK(app.selectByName(0, "file.txt"));
+        app.handle(Action::Copy);
+        CHECK_EQ(app.mode(), App::Mode::Message);
+        CHECK_EQ(app.messageTitle(), std::string("Operacao nao permitida"));
+        CHECK(!pathExists(readonly + "/file.txt"));
+        app.handle(Action::Ok);
+        app.handle(Action::Move);
+        CHECK_EQ(app.mode(), App::Mode::Message);
+        CHECK(pathExists(home + "/file.txt"));
+        CHECK(!pathExists(readonly + "/file.txt"));
+    }
+    // Origem e destino iguais (mesma pasta nos dois paineis)
+    {
+        App app(baseCfg(home, home, {home}));
+        app.setTerminalSize(80, 30);
+        CHECK(app.selectByName(0, "file.txt"));
+        app.handle(Action::Copy);
+        CHECK_EQ(app.mode(), App::Mode::Main);
+        CHECK(app.message().find("iguais") != std::string::npos);
+        CHECK_EQ(readFile(home + "/file.txt"), std::string("x"));
+    }
+    // Espaco insuficiente
+    {
+        std::string sparse = home + "/sparse.bin";
+        int fd = open(sparse.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0644);
+        CHECK(fd >= 0);
+        if (fd >= 0) {
+            CHECK_EQ(truncate(sparse.c_str(), static_cast<off_t>(1LL << 42)), 0);
+            close(fd);
+        }
+        App app(baseCfg(home, other, {home, other}));
+        app.setTerminalSize(80, 30);
+        CHECK(app.selectByName(0, "sparse.bin"));
+        app.handle(Action::Copy);
+        CHECK_EQ(app.mode(), App::Mode::Message);
+        CHECK_EQ(app.messageTitle(), std::string("Espaco insuficiente"));
+        CHECK(!pathExists(other + "/sparse.bin"));
+        app.handle(Action::Ok);
+        unlink(sparse.c_str());
+    }
+}
+
+static void testAppDraw() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    std::string other = t.path + "/other";
+    writeFile(home + "/arquivo.txt", "conteudo");
+    writeFile(home + "/pasta/um.txt", "1");
+    writeFile(other + "/outro.txt", "2");
+    App app(baseCfg(home, other, {home, other}));
+    app.setTerminalSize(80, 30);
+    Canvas c(80, 30);
+    app.draw(c);
+    auto lines = c.plain();
+    CHECK_EQ(lines.size(), static_cast<size_t>(30));
+    for (const auto& l : lines) CHECK_EQ(pathutil::displayWidth(l), static_cast<size_t>(80));
+    std::string all;
+    for (const auto& l : lines) all += l + "\n";
+    CHECK(all.find("Explorador R36S") != std::string::npos);
+    CHECK(all.find("Nome") != std::string::npos);
+    CHECK(all.find("Tam") != std::string::npos);
+    CHECK(all.find("Data") != std::string::npos);
+    CHECK(all.find("A Abrir") != std::string::npos);
+    CHECK(all.find("arquivo.txt") != std::string::npos);
+
+    // Tela menor (fallback 60x20)
+    app.setTerminalSize(60, 20);
+    Canvas small(60, 20);
+    app.draw(small);
+    auto slines = small.plain();
+    CHECK_EQ(slines.size(), static_cast<size_t>(20));
+    for (const auto& l : slines) CHECK_EQ(pathutil::displayWidth(l), static_cast<size_t>(60));
+    app.setTerminalSize(80, 30);
+
+    app.handle(Action::Menu);
+    Canvas m(80, 30);
+    app.draw(m);
+    lines = m.plain();
+    std::string mall;
+    for (const auto& l : lines) mall += l + "\n";
+    CHECK(mall.find("Menu") != std::string::npos);
+    CHECK(mall.find("Apagar") != std::string::npos);
+    CHECK(mall.find("Sair") != std::string::npos);
+    app.handle(Action::Back);
+
+    CHECK(app.selectByName(0, "arquivo.txt"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Renomear"));
+    Canvas k(80, 30);
+    app.draw(k);
+    lines = k.plain();
+    std::string kall;
+    for (const auto& l : lines) kall += l + "\n";
+    CHECK(kall.find("Renomear") != std::string::npos);
+    CHECK(kall.find("LIMPAR") != std::string::npos);
+    CHECK(kall.find("CANCELAR") != std::string::npos);
+    for (const auto& l : lines) CHECK_EQ(pathutil::displayWidth(l), static_cast<size_t>(80));
+
+    app.handle(Action::Back);
+    CHECK(app.selectByName(0, "arquivo.txt"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Apagar"));
+    Canvas cf(80, 30);
+    app.draw(cf);
+    lines = cf.plain();
+    std::string call;
+    for (const auto& l : lines) call += l + "\n";
+    CHECK(call.find("Cancelar") != std::string::npos);
+    CHECK(call.find("Apagar") != std::string::npos);
+    app.handle(Action::Back);
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Ajuda"));
+    CHECK_EQ(app.mode(), App::Mode::Message);
+    Canvas hp(80, 30);
+    app.draw(hp);
+    lines = hp.plain();
+    std::string hall;
+    for (const auto& l : lines) hall += l + "\n";
+    CHECK(hall.find("Ajuda") != std::string::npos);
+    CHECK(hall.find("Controle") != std::string::npos);
+}
+
+static void testAppProgressHook() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    std::string other = t.path + "/other";
+    writeFile(home + "/grande.bin", std::string(300000, 'Q'));
+    writeFile(other + "/keep.txt", "k");
+    App app(baseCfg(home, other, {home, other}));
+    app.setTerminalSize(80, 30);
+    int paintCount = 0;
+    bool sawProgress = false;
+    app.setHooks(
+        [&]() {
+            ++paintCount;
+            if (app.progressActive()) sawProgress = true;
+        },
+        []() { return false; });
+    CHECK(app.selectByName(0, "grande.bin"));
+    app.handle(Action::Copy);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK(pathExists(other + "/grande.bin"));
+    CHECK(sawProgress);
+    CHECK(paintCount >= 1);
+}
+
+static void testAppFileCopyOverwrite() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    std::string other = t.path + "/other";
+    writeFile(home + "/file.txt", "hello");
+    writeFile(home + "/exist.txt", "old");
+    writeFile(other + "/exist.txt", "keep");
+    writeFile(other + "/keep.txt", "k");
+    App app(baseCfg(home, other, {home, other}));
+    app.setTerminalSize(80, 30);
+
+    CHECK(app.selectByName(0, "file.txt"));
+    app.handle(Action::Copy);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK_EQ(readFile(other + "/file.txt"), std::string("hello"));
+    CHECK(pathExists(home + "/file.txt"));
+    CHECK(app.message().find("Copiado") != std::string::npos);
+
+    // Sobrescrita pede confirmacao; Cancelar e o padrao
+    CHECK(app.selectByName(0, "exist.txt"));
+    app.handle(Action::Copy);
+    CHECK_EQ(app.mode(), App::Mode::Confirm);
+    CHECK_EQ(app.confirmButtons().size(), static_cast<size_t>(2));
+    CHECK_EQ(app.confirmButtons()[0], std::string("Cancelar"));
+    CHECK_EQ(app.confirmSelected(), 0);
+    app.handle(Action::Ok);  // Cancelar
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK_EQ(readFile(other + "/exist.txt"), std::string("keep"));
+    app.handle(Action::Copy);
+    app.handle(Action::Right);
+    CHECK_EQ(app.confirmSelected(), 1);
+    app.handle(Action::Ok);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK_EQ(readFile(other + "/exist.txt"), std::string("old"));
+}
+
+static void testAppCancelTransfer() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    std::string other = t.path + "/other";
+    writeFile(home + "/grande.bin", std::string(500000, 'C'));
+    writeFile(other + "/keep.txt", "k");
+    App app(baseCfg(home, other, {home, other}));
+    app.setTerminalSize(80, 30);
+    bool cancel = false;
+    app.setHooks([]() {}, [&]() { return cancel; });
+    CHECK(app.selectByName(0, "grande.bin"));
+    cancel = true;
+    app.handle(Action::Copy);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK(!pathExists(other + "/grande.bin"));
+    CHECK(pathExists(home + "/grande.bin"));
+    CHECK(app.message().find("cancelada") != std::string::npos);
+}
+
+int main() {
+    runTest("pathutil", testPathutil);
+    runTest("canvas", testCanvas);
+    runTest("fs: listagem, tamanhos e nomes", testFsListingAndNames);
+    runTest("fs: copiar, mover, remover, renomear", testFsCopyMoveRemove);
+    runTest("policy: raizes gravaveis e symlink", testPolicy);
+    runTest("teclado virtual", testKeyboard);
+    runTest("gamepad: decoder e repeticao", testGamepadDecoder);
+    runTest("app: navegacao, ocultos e locais", testAppNavigation);
+    runTest("app: copiar arquivo e sobrescrever", testAppFileCopyOverwrite);
+    runTest("app: copiar pasta", testAppCopyDirectory);
+    runTest("app: mover, apagar e renomear", testAppMoveDeleteRename);
+    runTest("app: erros, somente leitura e espaco", testAppErrorsAndLimits);
+    runTest("app: desenho 80x30 e 60x20", testAppDraw);
+    runTest("app: progresso e cancelamento", testAppProgressHook);
+    runTest("app: cancelar copia", testAppCancelTransfer);
+    std::cout << "\n" << (g_checks - g_failures) << "/" << g_checks << " verificacoes passaram\n";
+    if (g_failures) {
+        std::cout << g_failures << " falharam\n";
+        return 1;
+    }
+    return 0;
+}

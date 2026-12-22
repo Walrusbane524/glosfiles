@@ -1,0 +1,7 @@
+[ENTRY]
+CATEGORY=Applications
+NAME=Explorador de Arquivos
+DESCRIPTION=Navegue e gerencie arquivos com o gamepad
+TERMINAL=1
+COMMAND=/home/player/glosfiles/glosfiles
+ICON=/usr/share/icons/glos-logo.png
