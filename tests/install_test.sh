@@ -34,6 +34,7 @@ make_payload() {
 }
 
 cp "$ROOT/packaging/instalar-no-console.sh" "$STAGE/instalar-no-console.sh"
+cp "$ROOT/packaging/icon.png" "$STAGE/glosfiles/icon.png"
 make_payload versao-1
 
 # 1. Instalacao sobre um apps.puppy existente, sem quebra de linha no final.
@@ -43,14 +44,19 @@ printf '[ENTRY]\nCATEGORY=Tools\nNAME=Outro App\nCOMMAND=outro' > "$HOME1/apps.p
 sh "$STAGE/instalar-no-console.sh" --home "$HOME1" > "$TMP/out1.log"
 cmp -s "$STAGE/glosfiles/glosfiles" "$HOME1/glosfiles/glosfiles" || fail "binario nao foi copiado"
 [ -x "$HOME1/glosfiles/glosfiles" ] || fail "binario sem permissao de execucao"
+cmp -s "$STAGE/glosfiles/icon.png" "$HOME1/glosfiles/icon.png" || fail "icone nao foi copiado"
 [ "$(count_name "$HOME1/apps.puppy")" = "1" ] || fail "entrada propria deveria aparecer uma vez"
 grep -q '^NAME=Outro App$' "$HOME1/apps.puppy" || fail "entrada de outro app foi perdida"
 grep -q '^COMMAND=outro$' "$HOME1/apps.puppy" || fail "comando de outro app foi alterado"
 grep -q "^COMMAND=$HOME1/glosfiles/glosfiles$" "$HOME1/apps.puppy" || fail "comando do app incorreto"
+grep -q "^ICON=$HOME1/glosfiles/icon.png$" "$HOME1/apps.puppy" || fail "icone do app incorreto"
 grep -q '^TERMINAL=1$' "$HOME1/apps.puppy" || fail "TERMINAL=1 ausente"
 [ "$(count_backups "$HOME1")" = "1" ] || fail "deveria haver um backup"
 grep -q '^# glosfiles: inicio$' "$HOME1/apps.puppy" || fail "marcador inicial ausente"
 grep -q '^# glosfiles: fim$' "$HOME1/apps.puppy" || fail "marcador final ausente"
+if ls -d "$HOME1"/.glosfiles-install.* >/dev/null 2>&1; then
+    fail "pasta temporaria do instalador ficou para tras"
+fi
 
 # 2. Rodar de novo nao duplica entrada nem cria backup novo.
 before="$(count_backups "$HOME1")"
@@ -59,10 +65,14 @@ sh "$STAGE/instalar-no-console.sh" --home "$HOME1" > "$TMP/out2.log"
 [ "$(count_backups "$HOME1")" = "$before" ] || fail "instalacao sem mudanca criou backup"
 grep -q 'ja estava atualizado' "$TMP/out2.log" || fail "nao informou que o atalho ja estava atualizado"
 
-# 3. Atualizacao troca o binario e preserva a entrada unica.
+# 3. Atualizacao troca binario/icone e preserva a entrada unica e o idioma salvo.
 make_payload versao-2
+mkdir -p "$HOME1/glosfiles/data"
+printf 'en\n' > "$HOME1/glosfiles/data/language"
 sh "$STAGE/instalar-no-console.sh" --home "$HOME1" > "$TMP/out3.log"
 cmp -s "$STAGE/glosfiles/glosfiles" "$HOME1/glosfiles/glosfiles" || fail "atualizacao nao trocou o binario"
+cmp -s "$STAGE/glosfiles/icon.png" "$HOME1/glosfiles/icon.png" || fail "atualizacao nao manteve o icone"
+[ "$(cat "$HOME1/glosfiles/data/language")" = "en" ] || fail "atualizacao apagou o idioma salvo"
 [ "$(count_name "$HOME1/apps.puppy")" = "1" ] || fail "atualizacao duplicou a entrada"
 "$HOME1/glosfiles/glosfiles" | grep -q '^versao-2$' || fail "binario atualizado nao executa"
 
@@ -76,14 +86,29 @@ grep -q 'SHA256SUMS' "$TMP/out4.log" || fail "erro de hash nao foi explicado"
 "$HOME1/glosfiles/glosfiles" | grep -q '^versao-2$' || fail "binario bom foi substituido apos falha de hash"
 cmp -s "$HOME1/apps.puppy" "$TMP/apps.antes" || fail "apps.puppy mudou apos falha de hash"
 
-# 5. Desinstalar remove so o nosso bloco e o binario.
+# 5. Desinstalar remove o nosso bloco, o binario, o icone e o idioma salvo.
 make_payload versao-2
+mkdir -p "$HOME1/glosfiles/data"
+printf 'pt\n' > "$HOME1/glosfiles/data/language"
 sh "$STAGE/instalar-no-console.sh" --uninstall --home "$HOME1" > "$TMP/out5.log"
 [ ! -e "$HOME1/glosfiles/glosfiles" ] || fail "binario nao foi removido"
+[ ! -e "$HOME1/glosfiles/icon.png" ] || fail "icone nao foi removido"
+[ ! -e "$HOME1/glosfiles/data/language" ] || fail "idioma salvo nao foi removido"
+[ ! -d "$HOME1/glosfiles" ] || fail "pasta do app ficou para tras"
 [ "$(count_name "$HOME1/apps.puppy")" = "0" ] || fail "entrada propria nao foi removida"
 grep -q '^NAME=Outro App$' "$HOME1/apps.puppy" || fail "desinstalacao removeu outro app"
 grep -q '^# glosfiles: inicio$' "$HOME1/apps.puppy" && fail "marcador inicial ficou para tras"
 grep -q '^# glosfiles: fim$' "$HOME1/apps.puppy" && fail "marcador final ficou para tras"
+
+# 5b. Desinstalar nao segue symlink em glosfiles/data para fora da pasta.
+HOME6="$TMP/home6"
+OUT6="$TMP/fora-data"
+mkdir -p "$HOME6/glosfiles" "$OUT6"
+printf 'en\n' > "$OUT6/language"
+ln -s "$OUT6" "$HOME6/glosfiles/data"
+sh "$STAGE/instalar-no-console.sh" --uninstall --home "$HOME6" > "$TMP/out5b.log"
+[ -f "$OUT6/language" ] || fail "desinstalacao seguiu symlink em data/ e apagou arquivo de fora"
+[ -L "$HOME6/glosfiles/data" ] || fail "desinstalacao mexeu no symlink data/"
 
 # 6. Instalacao limpa em HOME sem apps.puppy.
 HOME2="$TMP/home2"
@@ -112,11 +137,24 @@ sh "$STAGE/instalar-no-console.sh" --home "$HOME3" > "$TMP/out7.log"
 [ "$(count_name "$HOME3/apps.puppy")" = "1" ] || fail "bloco antigo foi duplicado"
 grep -q '^COMMAND=/caminho/antigo/glosfiles$' "$HOME3/apps.puppy" && fail "comando antigo nao foi atualizado"
 grep -q "^COMMAND=$HOME3/glosfiles/glosfiles$" "$HOME3/apps.puppy" || fail "comando novo ausente"
+grep -q "^ICON=$HOME3/glosfiles/icon.png$" "$HOME3/apps.puppy" || fail "icone antigo nao foi atualizado"
 grep -q '^NAME=Outro Jogo$' "$HOME3/apps.puppy" || fail "bloco antigo removeu outro jogo"
 # Desinstalar o formato antigo ja migrado tambem deve funcionar.
 sh "$STAGE/instalar-no-console.sh" --uninstall --home "$HOME3" > "$TMP/out8.log"
 [ "$(count_name "$HOME3/apps.puppy")" = "0" ] || fail "desinstalacao deixou entrada"
 grep -q '^NAME=Outro Jogo$' "$HOME3/apps.puppy" || fail "desinstalacao removeu outro jogo"
+
+# 7b. apps.puppy com BOM UTF-8 e CRLF e bloco antigo e migrado sem duplicar.
+HOME5="$TMP/home5"
+mkdir -p "$HOME5"
+printf '\357\273\277[ENTRY]\r\nCATEGORY=Applications\r\nNAME=Explorador de Arquivos\r\nTERMINAL=1\r\nCOMMAND=/caminho/antigo/glosfiles\r\nICON=/usr/share/icons/glos-logo.png\r\n\r\n[ENTRY]\r\nCATEGORY=Games\r\nNAME=Outro Jogo\r\nCOMMAND=jogo\r\n' > "$HOME5/apps.puppy"
+sh "$STAGE/instalar-no-console.sh" --home "$HOME5" > "$TMP/out7b.log"
+[ "$(count_name "$HOME5/apps.puppy")" = "1" ] || fail "apps.puppy com BOM/CRLF duplicou a entrada"
+grep -q '^COMMAND=/caminho/antigo/glosfiles' "$HOME5/apps.puppy" && fail "bloco antigo com BOM/CRLF nao foi atualizado"
+grep -q '^NAME=Outro Jogo' "$HOME5/apps.puppy" || fail "bloco antigo com BOM/CRLF removeu outro jogo"
+if [ "$(head -c 3 "$HOME5/apps.puppy")" = "$(printf '\357\273\277')" ]; then
+    fail "BOM UTF-8 ficou no apps.puppy migrado"
+fi
 
 # 8. Opcao invalida falha sem alterar nada.
 if sh "$STAGE/instalar-no-console.sh" --home "$HOME2" --opcao-invalida > "$TMP/out9.log" 2>&1; then
@@ -140,6 +178,8 @@ grep -q '^COMMAND=/home/player/glosfiles/glosfiles$' "$HOME4/apps.puppy" || fail
 grep -q "$HOME4" "$HOME4/apps.puppy" && fail "--sd vazou o caminho montado para apps.puppy"
 grep -q '^NAME=Outro Jogo$' "$HOME4/apps.puppy" || fail "--sd removeu outro jogo"
 grep -q '^TERMINAL=1$' "$HOME4/apps.puppy" || fail "--sd nao gravou TERMINAL=1"
+grep -q '^ICON=/home/player/glosfiles/icon.png$' "$HOME4/apps.puppy" || fail "--sd gravou icone errado"
+cmp -s "$STAGE/glosfiles/icon.png" "$HOME4/glosfiles/icon.png" || fail "--sd nao copiou o icone"
 # Rodar de novo pelo cartao nao duplica nem cria backup extra.
 before="$(count_backups "$HOME4")"
 sh "$STAGE/instalar-no-console.sh" --sd "$HOME4" > "$TMP/out11.log"

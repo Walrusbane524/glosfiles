@@ -133,6 +133,10 @@ static void testPathutil() {
     CHECK_EQ(formatSize(1536), std::string("1.5 KB"));
     CHECK_EQ(formatSize(1024ULL * 1024 * 10), std::string("10 MB"));
     CHECK_EQ(displayWidth("ação"), static_cast<size_t>(4));
+    CHECK_EQ(displayWidth("\xC0\x9B"), static_cast<size_t>(2));
+    CHECK_EQ(displayWidth("\xE0\x80\x9B"), static_cast<size_t>(3));
+    CHECK_EQ(displayWidth("\xED\xA0\x80"), static_cast<size_t>(3));
+    CHECK_EQ(displayWidth("\xF4\x90\x80\x80"), static_cast<size_t>(4));
     CHECK_EQ(fitRight("abcdef", 4), std::string("abc~"));
     CHECK_EQ(fitLeft("abcdef", 4), std::string("...f"));
     CHECK_EQ(padRight("ab", 4), std::string("ab  "));
@@ -161,6 +165,20 @@ static void testCanvas() {
     Canvas ctrl(10, 2);
     ctrl.text(0, 0, "ok\xC2\x9B" "2J\xFF");
     CHECK_EQ(ctrl.plain()[0], std::string("ok?2J?    "));
+    // Overlong, surrogate, fora de faixa e C0/C1 nao podem vazar bytes crus.
+    Canvas bad(24, 1);
+    bad.text(0, 0, "\xC0\x9B" "A" "\xE0\x80\x9B" "B" "\xED\xA0\x80" "C"
+                      "\xF4\x90\x80\x80" "D" "\xC2\x9B" "E");
+    std::string badLine = bad.plain()[0];
+    for (unsigned char ch : badLine) {
+        CHECK(ch < 0x80 && (ch >= 0x20 || ch == ' '));
+    }
+    CHECK(badLine.find("A") != std::string::npos);
+    CHECK(badLine.find("B") != std::string::npos);
+    CHECK(badLine.find("C") != std::string::npos);
+    CHECK(badLine.find("D") != std::string::npos);
+    CHECK(badLine.find("E") != std::string::npos);
+    CHECK(bad.render(true).find("\xC0") == std::string::npos);
     std::string ansi = small.render(true);
     CHECK(ansi.find("\x1b[") == 0);
     Canvas col(4, 1);
@@ -355,6 +373,37 @@ static void testFsCopyMoveRemove() {
     CHECK(!pathExists(t.path + "/cross_src.txt"));
     CHECK_EQ(readFile(t.path + "/cross_dst.txt"), std::string("cross"));
 
+    // Mover com substituicao entre volumes: cancelar na finalizacao nao pode
+    // apagar o destino antigo nem o novo; os dois lados ficam como estavam.
+    {
+        writeFile(t.path + "/ov_src.txt", "novo");
+        writeFile(t.path + "/ov_dst.txt", "antigo");
+        bool armed = false;
+        int armedChecks = 0;
+        int finalProgress = 0;
+        OpCallbacks ocb;
+        ocb.progress = [&](uint64_t done, uint64_t total, const std::string&) {
+            if (total > 0 && done >= total) {
+                ++finalProgress;
+                if (finalProgress >= 2) armed = true;
+            }
+        };
+        ocb.cancelled = [&]() {
+            if (!armed) return false;
+            return ++armedChecks >= 1;
+        };
+        r = movePath(t.path + "/ov_src.txt", t.path + "/ov_dst.txt", true, ocb, true);
+        CHECK(!r.ok);
+        CHECK(r.cancelled);
+        CHECK_EQ(readFile(t.path + "/ov_src.txt"), std::string("novo"));
+        CHECK_EQ(readFile(t.path + "/ov_dst.txt"), std::string("antigo"));
+        std::vector<DirEntry> leftovers;
+        CHECK(listDirectory(t.path, leftovers, err, true));
+        for (const auto& e : leftovers) {
+            CHECK(e.name.find(".glosfiles-old-") == std::string::npos);
+        }
+    }
+
     // Mover pasta forcando fallback
     r = movePath(src, t.path + "/src_movida", false, OpCallbacks(), true);
     CHECK(r.ok);
@@ -418,6 +467,82 @@ struct ReaddirHookGuard {
     ReaddirHookGuard(const ReaddirHookGuard&) = delete;
     ReaddirHookGuard& operator=(const ReaddirHookGuard&) = delete;
 };
+
+struct MountHookGuard {
+    explicit MountHookGuard(fsops_test::MountIdentityHook h) {
+        fsops_test::setMountIdentityHook(h);
+    }
+    ~MountHookGuard() { fsops_test::setMountIdentityHook(nullptr); }
+    MountHookGuard(const MountHookGuard&) = delete;
+    MountHookGuard& operator=(const MountHookGuard&) = delete;
+};
+
+static std::string g_mountChangePrefix;
+static bool g_mountSwapped = false;
+static std::string mountSwapHook(const char* path) {
+    std::string p(path ? path : "");
+    if (g_mountSwapped && !g_mountChangePrefix.empty() &&
+        p.compare(0, g_mountChangePrefix.size(), g_mountChangePrefix) == 0) {
+        return "new-mount";
+    }
+    return "old-mount";
+}
+
+// O cartao TF-2 e trocado no meio de copia/movida: a operacao tem que abortar
+// sem continuar lendo/escrevendo no cartao novo nem apagar seus arquivos.
+static void testFsMountChange() {
+    {
+        TempDir t;
+        std::string src = t.path + "/tf2/rom.bin";
+        std::string dstDir = t.path + "/home";
+        writeFile(src, std::string(200000, 'x'));
+        fs::create_directories(dstDir);
+        g_mountChangePrefix = t.path + "/tf2";
+        g_mountSwapped = false;
+        MountHookGuard guard(mountSwapHook);
+        OpCallbacks cb;
+        cb.progress = [&](uint64_t done, uint64_t, const std::string&) {
+            if (done > 0) g_mountSwapped = true;
+        };
+        cb.cancelled = [&]() { return false; };
+        FsResult r = movePath(src, dstDir + "/rom.bin", false, cb, true);
+        CHECK(!r.ok);
+        CHECK(r.error.find("TF-2 alterado") != std::string::npos);
+        CHECK(pathExists(src));
+        CHECK_EQ(readFile(src).size(), static_cast<size_t>(200000));
+        CHECK(!pathExists(dstDir + "/rom.bin"));
+        std::vector<DirEntry> left;
+        std::string err;
+        CHECK(listDirectory(dstDir, left, err, true));
+        for (const auto& e : left) {
+            CHECK(e.name.find(".glosfiles-") == std::string::npos);
+        }
+        g_mountSwapped = false;
+    }
+    {
+        TempDir t;
+        std::string src = t.path + "/tf2/pasta";
+        std::string dst = t.path + "/cartao2/nova";
+        writeFile(src + "/a.txt", "aaa");
+        writeFile(src + "/b.txt", "bbb");
+        fs::create_directories(t.path + "/cartao2");
+        g_mountChangePrefix = t.path + "/cartao2";
+        g_mountSwapped = false;
+        MountHookGuard guard(mountSwapHook);
+        OpCallbacks cb;
+        cb.progress = [&](uint64_t done, uint64_t, const std::string&) {
+            if (done > 0) g_mountSwapped = true;
+        };
+        cb.cancelled = [&]() { return false; };
+        FsResult r = copyPath(src, dst, false, cb);
+        CHECK(!r.ok);
+        CHECK(r.error.find("TF-2 alterado") != std::string::npos);
+        // A pasta criada no cartao de destino (que agora e outro) nao e apagada.
+        CHECK(pathExists(dst));
+        CHECK(pathExists(src + "/a.txt"));
+        g_mountSwapped = false;
+    }
+}
 
 static std::string g_hookPath;
 static int g_hookHits = 0;
@@ -1425,12 +1550,357 @@ static void testAppTf2Safety() {
     }
 }
 
+
+static void testI18nFsPolicy() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    writeFile(home + "/a.txt", "a");
+    std::string err;
+    CHECK(!validateName("", false, err, Lang::En));
+    CHECK_EQ(err, std::string("The name cannot be empty."));
+    CHECK(!validateName("a:b", true, err, Lang::En));
+    CHECK_EQ(err, std::string("Invalid character for FAT/exFAT: ':'."));
+    CHECK(!validateName(std::string(256, 'a'), false, err, Lang::En));
+    CHECK_EQ(err, std::string("Name too long (maximum 255 bytes)."));
+    CHECK(!validateName("..", false, err, Lang::En));
+    CHECK_EQ(err, std::string("Reserved name."));
+    CHECK(!validateName("fim.", true, err, Lang::En));
+    CHECK_EQ(err, std::string("Name cannot end with a dot on FAT/exFAT."));
+
+    Policy policy({home}, [](const std::string&) { return false; }, t.path + "/tf2");
+    std::string reason;
+    CHECK(!policy.isWritable("/etc/passwd", reason, Lang::En));
+    CHECK(reason.find("Read-only: outside ") != std::string::npos);
+    CHECK_EQ(policy.rootsSummary(Lang::En), home);
+    CHECK(policy.isWritable(home + "/x", reason, Lang::En));
+    Policy policy2({home, t.path + "/tf2"}, [](const std::string&) { return false; }, t.path + "/tf2");
+    CHECK(!policy2.isWritable(t.path + "/tf2/x", reason, Lang::En));
+    CHECK_EQ(reason, std::string("TF-2 card is not mounted."));
+
+    FsResult r = copyPath(home + "/a.txt", home + "/a.txt", false, OpCallbacks(), Lang::En);
+    CHECK_EQ(r.error, std::string("Source and destination are the same."));
+    r = removePath("/", Lang::En);
+    CHECK_EQ(r.error, std::string("Refused: deleting the root is not allowed."));
+    r = createDirectory(home + "/a.txt", Lang::En);
+    CHECK_EQ(r.error, std::string("An item with that name already exists."));
+    r = renamePath(home + "/a.txt", home + "/b.txt", Lang::En);
+    CHECK(r.ok);
+    CHECK(pathExists(home + "/b.txt"));
+    std::vector<DirEntry> entries;
+    CHECK(!listDirectory(home + "/nao-existe", entries, err, false, Lang::En));
+    CHECK(err.find("Could not open folder '") != std::string::npos);
+    CHECK(err.find("File or folder not found") != std::string::npos);
+    CHECK(!listDirectory(home + "/nao-existe", entries, err, false, Lang::Pt));
+    CHECK(err.find("Arquivo ou pasta nao encontrado") != std::string::npos);
+    CHECK(err.find("No such file") == std::string::npos);
+}
+
+static void testAppMarqueeAndIdle() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    std::string other = t.path + "/other";
+    writeFile(home + "/alfa.txt", "conteudo");
+    std::string longName = "zzz-" + std::string(92, 'm') + "-fim";
+    writeFile(home + "/" + longName, "x");
+    fs::create_directories(other);
+    App app(baseCfg(home, other, {home, other}));
+    app.setTerminalSize(80, 30);
+    Canvas c(80, 30);
+    app.draw(c);
+    auto lines = c.plain();
+    CHECK(lines[27].find("Selecionado: alfa.txt") != std::string::npos);
+    CHECK(lines[28].find("Tipo: arquivo") != std::string::npos);
+    CHECK(lines[28].find("Tam: ") != std::string::npos);
+    CHECK(lines[28].find("Modificado: ") != std::string::npos);
+    CHECK(!app.animatingDetail());
+    for (const auto& l : lines) CHECK_EQ(pathutil::displayWidth(l), static_cast<size_t>(80));
+
+    CHECK(app.selectByName(0, longName));
+    Canvas c2(80, 30);
+    app.draw(c2);
+    auto l2 = c2.plain();
+    CHECK(l2[27].find("Selecionado: zzz-") != std::string::npos);
+    CHECK(app.animatingDetail());
+
+    const uint64_t t0 = 1000;
+    CHECK(!app.tickAnimation(t0));  // primeira chamada so marca o inicio
+    bool sawTail = false;
+    bool sawStartAgain = false;
+    bool sawMovement = false;
+    std::string prevLine = l2[27];
+    for (uint64_t dt = 0; dt <= 8000; dt += 40) {
+        bool moved = app.tickAnimation(t0 + dt);
+        if (moved) sawMovement = true;
+        Canvas cc(80, 30);
+        app.draw(cc);
+        auto ls = cc.plain();
+        CHECK_EQ(pathutil::displayWidth(ls[27]), static_cast<size_t>(80));
+        if (ls[27].find("-fim") != std::string::npos) sawTail = true;
+        if (dt > 80 && ls[27].find("Selecionado: zzz-") != std::string::npos) sawStartAgain = true;
+        prevLine = ls[27];
+    }
+    (void)prevLine;
+    CHECK(sawMovement);
+    CHECK(sawTail);
+    CHECK(sawStartAgain);
+
+    // Trocar a selecao zera o letreiro e nao herda o deslocamento antigo.
+    CHECK(app.selectByName(0, "alfa.txt"));
+    Canvas c3(80, 30);
+    app.draw(c3);
+    auto l3 = c3.plain();
+    CHECK(l3[27].find("Selecionado: alfa.txt") != std::string::npos);
+    CHECK(!app.animatingDetail());
+
+    // Painel B vazio: a linha de ociosidade explica que a pasta esta vazia.
+    app.handle(Action::Right);
+    Canvas c4(80, 30);
+    app.draw(c4);
+    auto l4 = c4.plain();
+    CHECK(l4[27].find("Selecionado: (nenhum)") != std::string::npos);
+    CHECK(l4[28].find("Pasta vazia.") != std::string::npos);
+
+    // Nome de 255 bytes nao estoura a largura e alcanca o final no letreiro.
+    TempDir t2;
+    std::string h2 = t2.path + "/home";
+    std::string o2 = t2.path + "/other";
+    std::string huge(255, 'n');
+    writeFile(h2 + "/" + huge, "x");
+    fs::create_directories(o2);
+    App app2(baseCfg(h2, o2, {h2, o2}));
+    app2.setTerminalSize(60, 20);
+    CHECK(app2.tickAnimation(0) == false);
+    bool reachedEnd = false;
+    for (uint64_t dt = 0; dt <= 50000; dt += 100) {
+        app2.tickAnimation(dt);
+        Canvas small(60, 20);
+        app2.draw(small);
+        auto sl = small.plain();
+        CHECK_EQ(pathutil::displayWidth(sl[17]), static_cast<size_t>(60));
+        // O ultimo caractere do nome longo aparece na janela em algum momento.
+        if (sl[17].find(std::string(60, 'n')) != std::string::npos) reachedEnd = true;
+    }
+    CHECK(reachedEnd);
+
+    // Terminal mais estreito que o minimo de layout (15 colunas): o letreiro
+    // usa a largura real e nao fica redesenhando sem sair do lugar.
+    {
+        TempDir t3;
+        std::string h3 = t3.path + "/home";
+        std::string o3 = t3.path + "/other";
+        std::string long3 = "zzz-" + std::string(80, 'm') + "-fim";
+        writeFile(h3 + "/" + long3, "x");
+        fs::create_directories(o3);
+        App app3(baseCfg(h3, o3, {h3, o3}));
+        app3.setTerminalSize(15, 10);
+        CHECK(app3.animatingDetail());
+        CHECK(!app3.tickAnimation(0));
+        CHECK(app3.tickAnimation(2000));
+        Canvas tiny(15, 10);
+        app3.draw(tiny);
+        auto tl = tiny.plain();
+        CHECK(tl[7].find("Selecionado:") == std::string::npos);
+        CHECK(tl[7].find("elecionado: zzz") == 0);
+    }
+}
+
+static void testAppEnglishAndToggle() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    std::string other = t.path + "/other";
+    writeFile(home + "/alfa.txt", "conteudo");
+    writeFile(home + "/beta.txt", "b");
+    writeFile(home + "/pasta/um.txt", "1");
+    writeFile(other + "/keep.txt", "k");
+    AppConfig cfg = baseCfg(home, other, {home, other});
+    cfg.lang = Lang::En;
+    App app(cfg);
+    app.setTerminalSize(80, 30);
+    Lang hookLang = Lang::En;
+    int hookCalls = 0;
+    app.setLanguageHook([&](Lang l) {
+        hookLang = l;
+        ++hookCalls;
+    });
+    Canvas c(80, 30);
+    app.draw(c);
+    auto lines = c.plain();
+    std::string all;
+    for (const auto& l : lines) all += l + "\n";
+    CHECK(all.find("R36S File Explorer - goodluckOS") != std::string::npos);
+    CHECK(all.find("Free: ") != std::string::npos);
+    CHECK(all.find("Name") != std::string::npos);
+    CHECK(all.find("Size") != std::string::npos);
+    CHECK(all.find("Date") != std::string::npos);
+    CHECK(all.find("Selected: pasta/") != std::string::npos);
+    CHECK(all.find("Type: folder") != std::string::npos);
+    CHECK(all.find("Modified: ") != std::string::npos);
+    CHECK(all.find("A Open  B Back  X Copy  Y Move  L/R Page  Select Places  Start Menu") !=
+          std::string::npos);
+    CHECK(all.find("Selecionado") == std::string::npos);
+
+    CHECK(app.selectByName(0, "alfa.txt"));
+    app.handle(Action::Copy);
+    CHECK(pathExists(other + "/alfa.txt"));
+    CHECK(app.message().find("Copied: alfa.txt") != std::string::npos);
+    CHECK(app.messageIsError() == false);
+
+    CHECK(app.selectByName(0, "beta.txt"));
+    app.handle(Action::Menu);
+    const auto& labels = app.menuLabels();
+    auto hasLabel = [&](const std::string& want) {
+        return std::find(labels.begin(), labels.end(), want) != labels.end();
+    };
+    CHECK(hasLabel("Copy to other panel (X)"));
+    CHECK(hasLabel("Move to other panel (Y)"));
+    CHECK(hasLabel("Rename"));
+    CHECK(hasLabel("New folder"));
+    CHECK(hasLabel("Delete"));
+    CHECK(hasLabel("Places"));
+    CHECK(hasLabel("Language / Idioma: English"));
+    CHECK(hasLabel("Help"));
+    CHECK(hasLabel("Exit"));
+    CHECK(appChooseMenu(app, "Delete"));
+    CHECK(app.mode() == App::Mode::Confirm);
+    CHECK_EQ(app.confirmButtons().at(0), std::string("Cancel"));
+    CHECK_EQ(app.confirmButtons().at(1), std::string("Delete"));
+    Canvas cf(80, 30);
+    app.draw(cf);
+    auto cfl = cf.plain();
+    std::string cfall;
+    for (const auto& l : cfl) cfall += l + "\n";
+    CHECK(cfall.find("Delete the file:") != std::string::npos);
+    CHECK(cfall.find("No trash. This cannot be undone.") != std::string::npos);
+    app.handle(Action::Back);
+    CHECK_EQ(app.message(), std::string("Operation cancelled."));
+
+    CHECK(app.selectByName(0, "alfa.txt"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Rename"));
+    CHECK_EQ(app.mode(), App::Mode::Keyboard);
+    CHECK_EQ(app.keyboardTitle(), std::string("Rename"));
+    bool hasSpace = false, hasDelete = false, hasClear = false, hasCancel = false;
+    for (const auto& row : app.keyboard().rows()) {
+        for (const auto& k : row) {
+            if (k.label == "SPACE") hasSpace = true;
+            if (k.label == "DELETE") hasDelete = true;
+            if (k.label == "CLEAR") hasClear = true;
+            if (k.label == "CANCEL") hasCancel = true;
+        }
+    }
+    CHECK(hasSpace);
+    CHECK(hasDelete);
+    CHECK(hasClear);
+    CHECK(hasCancel);
+    Canvas kb(80, 30);
+    app.draw(kb);
+    auto kbl = kb.plain();
+    std::string kball;
+    for (const auto& l : kbl) kball += l + "\n";
+    CHECK(kball.find("New name:") != std::string::npos);
+    CHECK(kball.find("A Type  B Cancel  Arrows move") != std::string::npos);
+    app.handle(Action::Back);
+
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Help"));
+    CHECK_EQ(app.messageTitle(), std::string("Help"));
+    Canvas hp(80, 30);
+    app.draw(hp);
+    auto hpl = hp.plain();
+    std::string hpall;
+    for (const auto& l : hpl) hpall += l + "\n";
+    CHECK(hpall.find("Controls:") != std::string::npos);
+    CHECK(hpall.find("A  open folder / confirm") != std::string::npos);
+    CHECK(hpall.find("A Continue") != std::string::npos);
+    app.handle(Action::Ok);
+
+    // Troca de idioma no menu, avisa o hook e redesenha tudo em portugues.
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Language / Idioma: English"));
+    CHECK(app.language() == Lang::Pt);
+    CHECK_EQ(hookCalls, 1);
+    CHECK(hookLang == Lang::Pt);
+    CHECK(app.message().find("Idioma alterado para Portugues.") != std::string::npos);
+    Canvas pc(80, 30);
+    app.draw(pc);
+    auto pcl = pc.plain();
+    std::string pcall;
+    for (const auto& l : pcl) pcall += l + "\n";
+    CHECK(pcall.find("Explorador R36S - goodluckOS") != std::string::npos);
+    CHECK(pcall.find("Livre: ") != std::string::npos);
+    CHECK(pcall.find("Selecionado: alfa.txt") != std::string::npos);
+    CHECK(pcall.find("Idioma alterado para Portugues.") != std::string::npos);
+    CHECK(pcall.find("A Abrir") != std::string::npos);
+    CHECK(pcall.find("File Explorer") == std::string::npos);
+    app.handle(Action::Down);  // anda a selecao: a mensagem some e volta a linha de dados
+    Canvas pc2(80, 30);
+    app.draw(pc2);
+    auto pc2l = pc2.plain();
+    CHECK(pc2l[28].find("Tipo: arquivo") != std::string::npos);
+    app.handle(Action::Up);
+    app.handle(Action::Up);  // pasta
+
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Idioma / Language: Portugues"));
+    CHECK(app.language() == Lang::En);
+    CHECK_EQ(hookCalls, 2);
+    CHECK(hookLang == Lang::En);
+    CHECK_EQ(app.message(), std::string("Language changed to English."));
+
+    // Erro de somente leitura tambem sai em ingles.
+    AppConfig ro = baseCfg(home, other, {other});
+    ro.lang = Lang::En;
+    App roApp(ro);
+    roApp.setTerminalSize(80, 30);
+    CHECK(roApp.selectByName(0, "alfa.txt"));
+    roApp.handle(Action::Menu);
+    CHECK(appChooseMenu(roApp, "Delete"));
+    CHECK(roApp.mode() == App::Mode::Message);
+    CHECK_EQ(roApp.messageTitle(), std::string("Operation not allowed"));
+    CHECK(!roApp.messageLines().empty());
+    CHECK(roApp.messageLines()[0].find("Read-only: outside ") != std::string::npos);
+    roApp.handle(Action::Ok);
+
+    // Erro de pasta ja aberto e retraduzido ao trocar o idioma.
+    {
+        TempDir te;
+        std::string he = te.path + "/home";
+        std::string oe = te.path + "/other";
+        writeFile(he + "/x.txt", "x");
+        fs::create_directories(oe);
+        AppConfig ce = baseCfg(he, oe, {he, oe});
+        App ae(ce);
+        ae.setTerminalSize(80, 30);
+        // Remove a pasta aberta e forca atualizacao dos paineis.
+        fs::remove_all(he);
+        ae.handle(Action::Menu);
+        CHECK(appChooseMenu(ae, "Mostrar ocultos: nao"));
+        Canvas e0(80, 30);
+        ae.draw(e0);
+        auto l0 = e0.plain();
+        std::string all0;
+        for (const auto& l : l0) all0 += l + "\n";
+        CHECK(all0.find("Nao foi possivel abrir a pasta") != std::string::npos);
+        ae.handle(Action::Menu);
+        CHECK(appChooseMenu(ae, "Idioma / Language: Portugues"));
+        CHECK(ae.language() == Lang::En);
+        Canvas e1(80, 30);
+        ae.draw(e1);
+        auto l1 = e1.plain();
+        std::string all1;
+        for (const auto& l : l1) all1 += l + "\n";
+        CHECK(all1.find("Could not open folder") != std::string::npos);
+        CHECK(all1.find("Nao foi possivel abrir a pasta") == std::string::npos);
+    }
+}
+
 int main() {
     runTest("pathutil", testPathutil);
     runTest("canvas", testCanvas);
     runTest("fs: listagem, tamanhos e nomes", testFsListingAndNames);
     runTest("fs: copiar, mover, remover, renomear", testFsCopyMoveRemove);
     runTest("fs: erros de leitura de pasta (EIO)", testFsReaddirErrors);
+    runTest("fs: TF-2 alterado durante copia/movida", testFsMountChange);
     runTest("policy: raizes gravaveis e symlink", testPolicy);
     runTest("teclado virtual", testKeyboard);
     runTest("gamepad: decoder e repeticao", testGamepadDecoder);
@@ -1443,6 +1913,9 @@ int main() {
     runTest("app: progresso e cancelamento", testAppProgressHook);
     runTest("app: cancelar copia", testAppCancelTransfer);
     runTest("app: seguranca do cartao TF-2", testAppTf2Safety);
+    runTest("i18n: erros de fs e policy em ingles", testI18nFsPolicy);
+    runTest("app: letreiro do selecionado e linha de ociosidade", testAppMarqueeAndIdle);
+    runTest("app: ingles e troca de idioma", testAppEnglishAndToggle);
     std::cout << "\n" << (g_checks - g_failures) << "/" << g_checks << " verificacoes passaram\n";
     if (g_failures) {
         std::cout << g_failures << " falharam\n";

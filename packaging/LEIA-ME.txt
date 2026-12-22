@@ -1,4 +1,4 @@
-Explorador de Arquivos para goodluckOS (R36S) - versao 1.1.0
+Explorador de Arquivos para goodluckOS (R36S) - versao 1.2.0
 ==============================================================
 
 Este pacote instala sem rebuild do goodluckOS. Tambem existe o pacote
@@ -6,6 +6,7 @@ glosfiles.zip, para o App Installer do goodluckOS (PR #103).
 
 Conteudo deste pacote:
   glosfiles/glosfiles       binario ARMv7 hard-float, estatico (nao precisa de libs extras)
+  glosfiles/icon.png        icone de pasta 192x128 (traco claro, fundo transparente)
   SHA256SUMS                hash conferido pelo instalador antes de copiar
   instalar-no-console.sh    instalador/atualizador/desinstalador
   apps.puppy.entry          exemplo de atalho para o menu do Puppy
@@ -15,6 +16,10 @@ Conteudo deste pacote:
 NAO precisa rebuildar o goodluckOS. O instalador so grava em
 /home/player/glosfiles/ e adiciona um bloco em /home/player/apps.puppy.
 
+Idiomas: a interface tem portugues e ingles no mesmo binario. No menu Start,
+escolha "Idioma / Language"; tambem aceita --lang pt|en ou GLOSFILES_LANG.
+O idioma escolhido no menu fica salvo em glosfiles/data/language.
+
 Instalacao SEM OTG pelo leitor de cartao SD (TF-1):
   1. Desligue o console e remova o cartao TF-1 (o do sistema; o TF-2 e so jogos).
   2. No PC, abra a particao com rotulo HOME (no console ela e /home/player).
@@ -22,15 +27,16 @@ Instalacao SEM OTG pelo leitor de cartao SD (TF-1):
   4. Linux ou macOS:
        sh glosfiles-r36s/instalar-no-console.sh --sd /media/$USER/HOME
      (no macOS o caminho costuma ser /Volumes/HOME). O script confere o
-     SHA-256, copia o binario e atualiza apps.puppy com o caminho
+     SHA-256, copia o binario e o icone, e atualiza apps.puppy com o caminho
      /home/player/glosfiles/glosfiles.
      Windows (manual):
        - Copie a pasta glosfiles-r36s\glosfiles para a raiz de HOME, ficando
-         HOME\glosfiles\glosfiles.
+         HOME\glosfiles\glosfiles e HOME\glosfiles\icon.png.
        - Se HOME\apps.puppy existir, faca uma copia de seguranca e acrescente
          no final o conteudo de glosfiles-r36s\apps.puppy.entry; salve como
-         apps.puppy (sem .txt). Se nao existir, copie apps.puppy.entry para a
-         raiz de HOME e renomeie a copia para apps.puppy.
+         apps.puppy (sem .txt) e sem BOM (UTF-8 sem BOM no Bloco de Notas).
+         Se nao existir, copie apps.puppy.entry para a raiz de HOME e renomeie
+         a copia para apps.puppy.
   5. Ejeite o cartao, recoloque no console e ligue. Abra o menu do Puppy de
      novo; o app aparece em Applications > Explorador de Arquivos.
 
@@ -45,7 +51,8 @@ Instalacao com OTG (MTP/SSH) ou baixando no proprio console:
      Applications como "Explorador de Arquivos".
 
 Atualizar: rode o instalador de novo com o pacote novo. Ele troca o binario
-e atualiza o atalho sem duplicar a entrada. Pelo cartao no PC, use --sd.
+e o icone, e atualiza o atalho sem duplicar a entrada. Pelo cartao no PC, use
+--sd. O idioma salvo em glosfiles/data/language e preservado na atualizacao.
 Desinstalar: sh instalar-no-console.sh --uninstall
              (ou --uninstall --sd /media/$USER/HOME pelo cartao)
 
@@ -59,6 +66,13 @@ Observacoes:
     "doas usb-mode.sh network" pelo console serial. Console: 192.168.36.1.
   - Para voltar ao MTP: "usb-mode.sh mtp". Enquanto a rede USB esta ativa,
     o MTP fica desligado.
+  - A ordem dos grupos do menu e do launcher do goodluckOS. No build com o App
+    Installer (PR #103) a linha Apps ja fica logo abaixo de System, mas a
+    categoria Applications da instalacao classica continua no fim nesse build
+    (o launcher so reconhece o nome Apps). Para a instalacao classica na main
+    do goodluckOS, o repositorio traz o patch
+    packaging/goodluckos-applications-row.patch para aplicar no launcher e
+    recompilar o sistema.
 
 Controles:
   D-pad / stick analogico ........ move a selecao
@@ -68,7 +82,7 @@ Controles:
   Y ............................... move o item selecionado para o outro painel
   L / R ........................... pagina para cima / baixo
   Select .......................... menu de locais (Home, ROMs, Saves, TF-2, Raiz)
-  Start ........................... menu de acoes (Renomear, Nova pasta, Apagar...)
+  Start ........................... menu de acoes (Renomear, Nova pasta, Apagar, Idioma...)
 
 Cuidados:
   - Apagar e substituir sempre pedem confirmacao; "Cancelar" e o padrao.

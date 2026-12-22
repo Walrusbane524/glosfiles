@@ -1,4 +1,4 @@
-# Revisão do glosfiles 1.1.0
+# Revisão do glosfiles 1.2.0
 
 Revisão feita em 2026-12-22 sobre o código inicial 1.0.0, confrontando-o com a especificação
 do explorador de arquivos e com o funcionamento real do goodluckOS (Puppy, `appctl`, HOME em
@@ -131,3 +131,81 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   README documenta requisitos (`zip`, `unzip`, `file`, `zlib1g-dev`, BusyBox, Zig/QEMU,
   ShellCheck) e os novos alvos; `make verify-all` reúne a verificação em um comando (pula o pacote
   ARM com aviso se não houver QEMU/compilador).
+
+## 1.2.0 - feedback do uso real no R36S (2026-12-22)
+
+- **Nome selecionado:** a linha `Selecionado:` agora usa letreiro apenas quando o texto passa da
+  largura da tela (pausa de 1,8 s, uma coluna a cada 120 ms, pausa de 1,2 s no fim e recomeça).
+  Se cabe, fica parado. Não foram acrescentadas linhas nem quebra de linha; a lista mantém as 24
+  linhas em 80x30. `App::tickAnimation` e `App::animatingDetail` isolam a animação; o loop só
+  acorda mais rápido (~80 ms) enquanto há nome longo selecionado e fora de modais/progresso.
+- **Linha de ociosidade:** quando `message_` está vazio, a linha acima das dicas mostra
+  `Tipo`, `Tamanho` (arquivos) e `Modificado` do item selecionado, ou avisa que a pasta está vazia.
+  Mensagens de ação continuam em verde/vermelho no mesmo lugar; ao mover a seleção, os metadados
+  voltam. O nome deixou de ser repetido com tipo/tamanho/data na mesma linha truncada.
+- **Idioma único (PT/EN):** `src/i18n.hpp` define `Lang`, `tr(pt, en)` e `parse`; todo texto
+  visível de `app`, `fsops`, `policy`, `keyboard` e `main` (incluindo erros, ajuda, confirmações e
+  teclado virtual) tem as duas versões no mesmo binário. O menu Start alterna na hora e salva em
+  `data/language` dentro da pasta do app (App Installer e clássico). Precedência:
+  `--lang` > `GLOSFILES_LANG` > arquivo salvo > `LC_ALL`/`LC_MESSAGES`/`LANG` > português.
+  A leitura abre com `O_NONBLOCK`, exige arquivo regular via `fstat` e usa `openat` com
+  `O_NOFOLLOW`; a escrita grava num temporário com `O_EXCL`/`O_NOFOLLOW` no diretório `data` e
+  troca por `renameat` (substitui inclusive um FIFO plantado sem travar). Recusa `data` que não
+  seja pasta e ignora falha de I/O (preferência continua valendo só para a sessão). Testes em
+  PTY cobrem `--lang en`, troca pelo menu, ida e volta do arquivo salvo, prioridade sobre `LANG`,
+  escolha automática por `LANG=en`, FIFO em `data/language` sem travar, `--lang` vencendo
+  `GLOSFILES_LANG` inválido e a descoberta real de `data/language` ao lado do `app.puppy`
+  (App Installer), sem `GLOSFILES_LANG_FILE`.
+  Footprint: o binário armhf passou de 638.528 para 680.040 bytes (~41,5 KB a mais, somando
+  letreiro, idioma/textos e o endurecimento de mover/TF-2/UTF-8/persistência); uma segunda cópia
+  do binário custaria ~680 KB a mais e outra entrada no launcher.
+- **Ícone:** `scripts/make_icon.py` gera `packaging/icon.png` 192x128 RGBA, pasta em traço
+  `#D2D2D2` sobre transparente (mesma cor/estilo dos ícones do goodluckOS). O instalador clássico
+  copia `glosfiles/icon.png` de forma atômica, aponta `ICON=/home/player/glosfiles/icon.png` e
+  remove ícone e idioma salvo na desinstalação, preservando o idioma na atualização. O App
+  Installer usa o mesmo `icon.png` (dentro do limite de 1024 e igual ao tile 192x128, sem corte).
+  `tests/app_zip_test.py` passou a exigir exatamente 192x128; `install_test.sh` cobre cópia,
+  atualização, migração de entrada antiga, desinstalação e `--sd`.
+- **Ordem `Applications` abaixo de `System`:** isso pertence ao launcher do goodluckOS, não ao
+  glosfiles: o instalador clássico só pode acrescentar ao `apps.puppy` da HOME, e o launcher monta
+  as categorias na ordem do `apps.puppy` do sistema. O build com o PR #103 já põe a linha `Apps`
+  logo abaixo de `System`, mas a categoria `Applications` da instalação clássica continua no fim
+  nesse build (o launcher do PR reconhece só o nome `Apps`); para a `main`, foi adicionado
+  `packaging/goodluckos-applications-row.patch` (rotação da categoria `Applications`/`Apps` para
+  depois de `System`). O patch passou em `git apply --check` contra a `main` do goodluckOS, mas o
+  launcher recompilado não foi executado aqui (sem toolchain Buildroot/SDL neste ambiente).
+- **Correções da revisão independente da 1.2.0:**
+  - mover com substituição entre volumes agora guarda o destino antigo num temporário no mesmo
+    diretório e o restaura em cancelamento, `SIGTERM`, falha de `syncfs` ou falha ao remover a
+    origem; o cenário de cancelar na finalização não apaga mais o destino antigo;
+  - identidade de montagem (TF-2) é capturada no início e revalidada durante cópia/movida, antes
+    do `rename`, de limpezas e da remoção da origem; com o cartão trocado, a operação aborta sem
+    apagar pasta/arquivo no cartão novo (`fsops_test::setMountIdentityHook` cobre os cenários);
+  - instalador clássico usa pasta temporária privada (`mktemp -d`, 0700) em vez de nomes
+    previsíveis, backup com nome aleatório via `mktemp` e não segue symlink em `data/` ao
+    desinstalar; também remove BOM UTF-8 da primeira linha ao migrar `apps.puppy` (CRLF+BOM);
+  - `Canvas` e `pathutil` rejeitam UTF-8 inválido estruturalmente (overlong, surrogate, fora de
+    faixa, C0/C1/controle), trocando por `?`; erros comuns de `errno` saem traduzidos em PT/EN;
+    trocar idioma retraduz `openError` dos painéis; letreiro usa a largura real do terminal
+    (inclui janelas estreitas < 20 colunas); `--lang` válido tem prioridade sobre
+    `GLOSFILES_LANG` inválido.
+
+### Verificação da 1.2.0
+
+- `make verify-all` com Zig 0.17.1 e `qemu-arm-static` 8.2.2: `make check-version` (1.2.0 nos 7
+  pontos), **1507/1507** verificações unitárias, PTY PT/EN no binário nativo, PTY PT e troca de
+  idioma com persistência real no binário ARM, instalador com `sh`, ASan+UBSan e instalador com
+  BusyBox. O instalador também cobre `apps.puppy` com BOM UTF-8 e CRLF, limpeza da pasta
+  temporária e symlink em `data/` na desinstalação.
+- `make check-app-zip QEMU=... ZIG=...`: zip do App Installer válido (4 entradas, `icon.png`
+  192x128, 592 bytes), execução ARM do comando do launcher e do `app.puppy` sem argumentos, e
+  leitor C++ real do PR #103 aceitando o zip e recusando um zip corrompido.
+- Binário ARM 1.2.0: `0459c9879d1bf73933136e59961f98652b9df143bffd39373b208774bb28b697`
+  (680.040 bytes).
+- Riscos residuais novos: não houve teste no R36S físico (gamepad, `tty1`, velocidade/aparência
+  do letreiro em 640x480, gravação de `data/language` em FAT32 real, ícone desenhado pelo
+  launcher real); o patch do launcher não foi compilado/executado; a identidade do TF-2 é
+  revalidada nas etapas principais, mas uma troca exatamente entre a checagem e a chamada de
+  sistema (ou no meio de uma remoção recursiva) ainda é uma janela residual pequena; um nome de
+  255 bytes leva cerca de 26 s em 80 colunas (com pausas; ~28 s em 60 colunas) para percorrer o
+  ciclo completo, o que é intencional para não acelerar demais a leitura.

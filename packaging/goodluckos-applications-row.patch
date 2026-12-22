@@ -1,0 +1,18 @@
+--- a/rootfs/package/puppy/puppy.cpp
++++ b/rootfs/package/puppy/puppy.cpp
+@@ -491,6 +491,15 @@
+             addToCategory(cats, rec.entry);
+         }
+     }
++
++    // Keep an Applications/Apps row right below System, above Terminal.
++    auto appsRow = std::find_if(cats.begin(), cats.end(), [](const Category& c) {
++        return c.name == "Applications" || c.name == "Apps";
++    });
++    auto systemRow = std::find_if(cats.begin(), cats.end(),
++                                  [](const Category& c) { return c.name == "System"; });
++    if (appsRow != cats.end() && systemRow != cats.end() && appsRow > systemRow + 1)
++        std::rotate(systemRow + 1, appsRow, appsRow + 1);
+     return cats;
+ }
+ 

@@ -6,35 +6,62 @@ namespace {
 
 size_t utf8SeqLen(unsigned char c) {
     if (c < 0x80) return 1;
-    if ((c & 0xE0) == 0xC0) return 2;
-    if ((c & 0xF0) == 0xE0) return 3;
-    if ((c & 0xF8) == 0xF0) return 4;
+    if (c >= 0xC2 && c <= 0xDF) return 2;
+    if (c >= 0xE0 && c <= 0xEF) return 3;
+    if (c >= 0xF0 && c <= 0xF4) return 4;
     return 1;
 }
 
 bool validCont(unsigned char c) { return (c & 0xC0) == 0x80; }
 
 // Le o proximo caractere UTF-8 de s a partir de pos. Devolve o glifo e avanca pos.
+// Rejeita overlong, surrogate, fora de faixa e C0/C1/CONTROLE, trocando por "?".
 std::string nextGlyph(const std::string& s, size_t& pos) {
     if (pos >= s.size()) return std::string();
     unsigned char c = static_cast<unsigned char>(s[pos]);
-    size_t len = utf8SeqLen(c);
-    if (pos + len > s.size()) len = 1;
-    for (size_t i = 1; i < len; ++i) {
-        if (!validCont(static_cast<unsigned char>(s[pos + i]))) {
-            len = 1;
-            break;
-        }
+    if (c < 0x80) {
+        pos += 1;
+        if (c < 0x20 || c == 0x7F) return "?";
+        return std::string(1, static_cast<char>(c));
     }
-    if (len == 1 && (c < 0x20 || c == 0x7F || c >= 0x80)) {
+    size_t len = utf8SeqLen(c);
+    if (len == 1 || pos + len > s.size()) {
         pos += 1;
         return "?";
     }
-    // C1 (U+0080..U+009F) inclui equivalentes de ESC/CSI; nao deixa o nome de
-    // um arquivo injetar sequencias de controle no terminal.
-    if (len == 2 && c == 0xC2 && static_cast<unsigned char>(s[pos + 1]) >= 0x80 &&
-        static_cast<unsigned char>(s[pos + 1]) <= 0x9F) {
-        pos += 2;
+    for (size_t i = 1; i < len; ++i) {
+        if (!validCont(static_cast<unsigned char>(s[pos + i]))) {
+            pos += 1;
+            return "?";
+        }
+    }
+    unsigned int cp = 0;
+    if (len == 2) {
+        cp = ((c & 0x1Fu) << 6) | (static_cast<unsigned char>(s[pos + 1]) & 0x3Fu);
+        if (cp < 0x80) {
+            pos += 1;
+            return "?";
+        }
+    } else if (len == 3) {
+        cp = ((c & 0x0Fu) << 12) |
+             ((static_cast<unsigned char>(s[pos + 1]) & 0x3Fu) << 6) |
+             (static_cast<unsigned char>(s[pos + 2]) & 0x3Fu);
+        if (cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF)) {
+            pos += 1;
+            return "?";
+        }
+    } else {
+        cp = ((c & 0x07u) << 18) |
+             ((static_cast<unsigned char>(s[pos + 1]) & 0x3Fu) << 12) |
+             ((static_cast<unsigned char>(s[pos + 2]) & 0x3Fu) << 6) |
+             (static_cast<unsigned char>(s[pos + 3]) & 0x3Fu);
+        if (cp < 0x10000 || cp > 0x10FFFF) {
+            pos += 1;
+            return "?";
+        }
+    }
+    if (cp >= 0x80 && cp <= 0x9F) {
+        pos += len;
         return "?";
     }
     std::string out = s.substr(pos, len);

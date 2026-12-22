@@ -8,6 +8,7 @@
 #include "actions.hpp"
 #include "canvas.hpp"
 #include "fsops.hpp"
+#include "i18n.hpp"
 #include "keyboard.hpp"
 #include "policy.hpp"
 
@@ -19,6 +20,7 @@ struct AppConfig {
     std::string externalPath = "/media/external";
     std::function<bool(const std::string&)> isMounted;
     bool showHidden = false;
+    Lang lang = Lang::Pt;
 };
 
 class App {
@@ -34,7 +36,13 @@ public:
     bool handle(Action action);
     // Verificacao periodica (TF-2 removido). Retorna true se mudou.
     bool tick();
+    // Animacao do letreiro do nome selecionado (so redesenha quando anda).
+    bool tickAnimation(uint64_t nowMs);
+    bool animatingDetail() const;
     void draw(Canvas& canvas) const;
+
+    Lang language() const { return lang_; }
+    void setLanguageHook(std::function<void(Lang)> hook);
 
     bool running() const { return running_; }
     Mode mode() const { return mode_; }
@@ -82,6 +90,7 @@ private:
         Delete,
         ToggleHidden,
         Places,
+        ToggleLanguage,
         Help,
         Quit,
         GoHome,
@@ -120,7 +129,9 @@ private:
     Mode mode_ = Mode::Main;
     bool running_ = true;
     bool showHidden_ = false;
+    Lang lang_ = Lang::Pt;
     int termCols_ = 80;
+    int viewCols_ = 80;
     int termRows_ = 30;
 
     std::string message_;
@@ -150,7 +161,11 @@ private:
     ProgressState progress_;
     std::function<void()> repaintHook_;
     std::function<bool()> cancelHook_;
+    std::function<void(Lang)> languageHook_;
     uint64_t lastRepaintMs_ = 0;
+    std::string detailAnimKey_;
+    uint64_t detailStartMs_ = 0;
+    int detailOffset_ = 0;
 
     void refreshPanel(int idx, const std::string& selectName = "");
     void refreshBoth(const std::string& selectLeft = "", const std::string& selectRight = "");
@@ -179,6 +194,10 @@ private:
     void openRename();
     void openNewFolder();
     void submitKeyboard();
+    void toggleLanguage();
+    const char* T(const char* pt, const char* en) const { return i18n::tr(lang_, pt, en); }
+    std::string detailLineText() const;
+    std::string idleInfoText() const;
 
     bool requireWritable(const std::string& path, const std::string& title);
     bool validatePendingMounts(const PendingOp& op);

@@ -10,21 +10,40 @@ namespace {
 
 size_t seqLen(unsigned char c) {
     if (c < 0x80) return 1;
-    if ((c & 0xE0) == 0xC0) return 2;
-    if ((c & 0xF0) == 0xE0) return 3;
-    if ((c & 0xF8) == 0xF0) return 4;
+    if (c >= 0xC2 && c <= 0xDF) return 2;
+    if (c >= 0xE0 && c <= 0xEF) return 3;
+    if (c >= 0xF0 && c <= 0xF4) return 4;
     return 1;
 }
 
 bool cont(unsigned char c) { return (c & 0xC0) == 0x80; }
 
-// Avanca uma posicao de caractere UTF-8, sem quebrar sequencias validas.
+// Avanca uma posicao de caractere UTF-8; sequencias invalidas (overlong,
+// surrogate, fora de faixa, C0/C1, continuacao solta) valem 1 byte.
 size_t nextPos(const std::string& s, size_t pos) {
     if (pos >= s.size()) return s.size();
-    size_t len = seqLen(static_cast<unsigned char>(s[pos]));
+    unsigned char c = static_cast<unsigned char>(s[pos]);
+    size_t len = seqLen(c);
+    if (len == 1) return pos + 1;
     if (pos + len > s.size()) return pos + 1;
     for (size_t i = 1; i < len; ++i) {
         if (!cont(static_cast<unsigned char>(s[pos + i]))) return pos + 1;
+    }
+    unsigned int cp = 0;
+    if (len == 2) {
+        cp = ((c & 0x1Fu) << 6) | (static_cast<unsigned char>(s[pos + 1]) & 0x3Fu);
+        if (cp < 0x80) return pos + 1;
+    } else if (len == 3) {
+        cp = ((c & 0x0Fu) << 12) |
+             ((static_cast<unsigned char>(s[pos + 1]) & 0x3Fu) << 6) |
+             (static_cast<unsigned char>(s[pos + 2]) & 0x3Fu);
+        if (cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF)) return pos + 1;
+    } else {
+        cp = ((c & 0x07u) << 18) |
+             ((static_cast<unsigned char>(s[pos + 1]) & 0x3Fu) << 12) |
+             ((static_cast<unsigned char>(s[pos + 2]) & 0x3Fu) << 6) |
+             (static_cast<unsigned char>(s[pos + 3]) & 0x3Fu);
+        if (cp < 0x10000 || cp > 0x10FFFF) return pos + 1;
     }
     return pos + len;
 }

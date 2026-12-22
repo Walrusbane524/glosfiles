@@ -18,6 +18,12 @@ uint64_t steadyMs() {
         duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
 }
 
+// Letreiro do nome selecionado: pausa no inicio, anda uma coluna por passo,
+// pausa no fim e recomeca. Nao muda o layout nem rouba linhas da lista.
+constexpr uint64_t kMarqueeStartMs = 1800;
+constexpr uint64_t kMarqueeStepMs = 120;
+constexpr uint64_t kMarqueeEndMs = 1200;
+
 size_t nextCharPos(const std::string& s, size_t pos) {
     if (pos >= s.size()) return s.size();
     unsigned char c = static_cast<unsigned char>(s[pos]);
@@ -146,7 +152,8 @@ App::App(AppConfig cfg)
               cfg.isMounted ? cfg.isMounted
                             : std::function<bool(const std::string&)>(mountTableContains),
               cfg.externalPath),
-      showHidden_(cfg.showHidden) {
+      showHidden_(cfg.showHidden),
+      lang_(cfg.lang) {
     cfg_.home = pathutil::normalizeAbsolute(cfg_.home.empty() ? "/home/player" : cfg_.home, "/");
     cfg_.externalPath = pathutil::normalizeAbsolute(
         cfg_.externalPath.empty() ? "/media/external" : cfg_.externalPath, "/");
@@ -182,7 +189,12 @@ void App::setHooks(std::function<void()> repaint, std::function<bool()> cancelCh
     cancelHook_ = std::move(cancelCheck);
 }
 
+void App::setLanguageHook(std::function<void(Lang)> hook) {
+    languageHook_ = std::move(hook);
+}
+
 void App::setTerminalSize(int cols, int rows) {
+    viewCols_ = cols < 1 ? 1 : cols;
     termCols_ = cols < 20 ? 20 : cols;
     termRows_ = rows < 10 ? 10 : rows;
     ensureSelectionVisible(0);
@@ -208,7 +220,7 @@ bool App::navigatePanel(int idx, const std::string& path, const std::string& sel
                         std::string& error) {
     std::string norm = pathutil::normalizeAbsolute(path, "/");
     std::vector<DirEntry> out;
-    if (!listDirectory(norm, out, error, showHidden_)) return false;
+    if (!listDirectory(norm, out, error, showHidden_, lang_)) return false;
     Panel& p = panels_[idx];
     p.path = norm;
     p.entries = std::move(out);
@@ -216,7 +228,7 @@ bool App::navigatePanel(int idx, const std::string& path, const std::string& sel
     p.selected = 0;
     p.scroll = 0;
     std::string verr;
-    statVolume(norm, p.vol, verr);
+    statVolume(norm, p.vol, verr, lang_);
     if (!selectName.empty()) {
         for (size_t i = 0; i < p.entries.size(); ++i) {
             if (p.entries[i].name == selectName) {
@@ -233,7 +245,7 @@ void App::refreshPanel(int idx, const std::string& selectName) {
     Panel& p = panels_[idx];
     std::vector<DirEntry> out;
     std::string err;
-    if (!listDirectory(p.path, out, err, showHidden_)) {
+    if (!listDirectory(p.path, out, err, showHidden_, lang_)) {
         p.openError = err;
         p.entries.clear();
         p.selected = 0;
@@ -244,7 +256,7 @@ void App::refreshPanel(int idx, const std::string& selectName) {
     p.openError.clear();
     p.entries = std::move(out);
     std::string verr;
-    statVolume(p.path, p.vol, verr);
+    statVolume(p.path, p.vol, verr, lang_);
     if (!selectName.empty()) {
         for (size_t i = 0; i < p.entries.size(); ++i) {
             if (p.entries[i].name == selectName) {
@@ -355,7 +367,7 @@ void App::jumpPage(int dir) {
 bool App::goParent() {
     Panel& p = panels_[active_];
     if (p.path == "/") {
-        message_ = "Ja esta na raiz do sistema.";
+        message_ = T("Ja esta na raiz do sistema.", "Already at the system root.");
         messageIsError_ = false;
         return true;
     }
@@ -363,7 +375,7 @@ bool App::goParent() {
     std::string par = pathutil::parent(p.path);
     std::string err;
     if (!navigatePanel(active_, par, oldBase, err)) {
-        showError("Nao foi possivel voltar", {err});
+        showError(T("Nao foi possivel voltar", "Could not go back"), {err});
     } else {
         message_.clear();
         messageIsError_ = false;
@@ -407,13 +419,14 @@ bool App::handleMain(Action a) {
             if (stat(full.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
                 std::string err;
                 if (!navigatePanel(active_, full, "", err)) {
-                    showError("Nao foi possivel abrir", {err});
+                    showError(T("Nao foi possivel abrir", "Could not open"), {err});
                 } else {
                     message_.clear();
                     messageIsError_ = false;
                 }
             } else {
-                message_ = "Use X copiar, Y mover ou Start para o menu.";
+                message_ = T("Use X copiar, Y mover ou Start para o menu.",
+                             "Use X to copy, Y to move, or Start for the menu.");
                 messageIsError_ = false;
             }
             return true;
@@ -441,7 +454,7 @@ bool App::handleMain(Action a) {
 void App::showError(const std::string& title, const std::vector<std::string>& lines) {
     msgTitle_ = title;
     msgLines_ = lines;
-    message_ = "Erro: " + title;
+    message_ = std::string(T("Erro: ", "Error: ")) + title;
     messageIsError_ = true;
     mode_ = Mode::Message;
 }
@@ -471,7 +484,7 @@ bool App::handleConfirm(Action a) {
     if (a == Action::Back) {
         pending_.kind = PendingOp::None;
         mode_ = Mode::Main;
-        message_ = "Operacao cancelada.";
+        message_ = T("Operacao cancelada.", "Operation cancelled.");
         messageIsError_ = false;
         return true;
     }
@@ -481,7 +494,7 @@ bool App::handleConfirm(Action a) {
         pending_ = PendingOp();
         mode_ = Mode::Main;
         if (sel <= 0 || sel >= static_cast<int>(confirmButtons_.size())) {
-            message_ = "Operacao cancelada.";
+            message_ = T("Operacao cancelada.", "Operation cancelled.");
             messageIsError_ = false;
             return true;
         }
@@ -505,9 +518,10 @@ bool App::validatePendingMounts(const PendingOp& op) {
     std::string l = selectedName(0);
     std::string r = selectedName(1);
     refreshBoth(l, r);
-    showError("TF-2 alterado",
-              {"O cartao foi removido, remontado ou trocado depois da confirmacao.",
-               "Operacao cancelada por seguranca."});
+    showError(T("TF-2 alterado", "TF-2 changed"),
+              {T("O cartao foi removido, remontado ou trocado depois da confirmacao.",
+                 "The card was removed, remounted, or swapped after confirmation."),
+               T("Operacao cancelada por seguranca.", "Operation cancelled for safety.")});
     return false;
 }
 
@@ -520,16 +534,22 @@ void App::cancelPendingForMountChange() {
 void App::openStartMenu() {
     menuKind_ = MenuKind::Start;
     menuItems_.clear();
-    menuItems_.push_back({"Copiar para o outro painel (X)", MenuAct::CopyOther});
-    menuItems_.push_back({"Mover para o outro painel (Y)", MenuAct::MoveOther});
-    menuItems_.push_back({"Renomear", MenuAct::Rename});
-    menuItems_.push_back({"Nova pasta", MenuAct::NewFolder});
-    menuItems_.push_back({"Apagar", MenuAct::Delete});
+    menuItems_.push_back({T("Copiar para o outro painel (X)", "Copy to other panel (X)"),
+                          MenuAct::CopyOther});
+    menuItems_.push_back({T("Mover para o outro painel (Y)", "Move to other panel (Y)"),
+                          MenuAct::MoveOther});
+    menuItems_.push_back({T("Renomear", "Rename"), MenuAct::Rename});
+    menuItems_.push_back({T("Nova pasta", "New folder"), MenuAct::NewFolder});
+    menuItems_.push_back({T("Apagar", "Delete"), MenuAct::Delete});
     menuItems_.push_back(
-        {std::string("Mostrar ocultos: ") + (showHidden_ ? "sim" : "nao"), MenuAct::ToggleHidden});
-    menuItems_.push_back({"Locais", MenuAct::Places});
-    menuItems_.push_back({"Ajuda", MenuAct::Help});
-    menuItems_.push_back({"Sair", MenuAct::Quit});
+        {std::string(T("Mostrar ocultos: ", "Show hidden: ")) +
+             T(showHidden_ ? "sim" : "nao", showHidden_ ? "yes" : "no"),
+         MenuAct::ToggleHidden});
+    menuItems_.push_back({T("Locais", "Places"), MenuAct::Places});
+    menuItems_.push_back({T("Idioma / Language: Portugues", "Language / Idioma: English"),
+                          MenuAct::ToggleLanguage});
+    menuItems_.push_back({T("Ajuda", "Help"), MenuAct::Help});
+    menuItems_.push_back({T("Sair", "Exit"), MenuAct::Quit});
     menuLabelsView_.clear();
     for (const auto& it : menuItems_) menuLabelsView_.push_back(it.label);
     menuSel_ = 0;
@@ -542,12 +562,12 @@ void App::openPlacesMenu() {
     menuItems_.push_back({"Home", MenuAct::GoHome});
     menuItems_.push_back({"ROMs (HOME)", MenuAct::GoRoms});
     menuItems_.push_back({"Saves (RetroArch)", MenuAct::GoSaves});
-    menuItems_.push_back({"Estados (RetroArch)", MenuAct::GoStates});
+    menuItems_.push_back({T("Estados (RetroArch)", "States (RetroArch)"), MenuAct::GoStates});
     if (policy_.isMounted(cfg_.externalPath)) {
-        menuItems_.push_back({"Cartao TF-2", MenuAct::GoTF2});
+        menuItems_.push_back({T("Cartao TF-2", "TF-2 card"), MenuAct::GoTF2});
     }
-    menuItems_.push_back({"Raiz (somente leitura)", MenuAct::GoRoot});
-    menuItems_.push_back({"Voltar", MenuAct::Close});
+    menuItems_.push_back({T("Raiz (somente leitura)", "Root (read-only)"), MenuAct::GoRoot});
+    menuItems_.push_back({T("Voltar", "Back"), MenuAct::Close});
     menuLabelsView_.clear();
     for (const auto& it : menuItems_) menuLabelsView_.push_back(it.label);
     menuSel_ = 0;
@@ -592,12 +612,13 @@ bool App::handleMenu(Action a) {
 bool App::goPlace(const std::string& path, const std::string& title) {
     if (pathutil::isUnder(pathutil::normalizeAbsolute(path, "/"), cfg_.externalPath) &&
         !policy_.isMounted(cfg_.externalPath)) {
-        showError(title, {"O cartao TF-2 nao esta montado."});
+        showError(title, {T("O cartao TF-2 nao esta montado.", "TF-2 card is not mounted.")});
         return true;
     }
     std::string err;
     if (!navigatePanel(active_, path, "", err)) {
-        showError(title, {"Nao foi possivel abrir:", pathutil::normalizeAbsolute(path, "/"), err});
+        showError(title, {T("Nao foi possivel abrir:", "Could not open:"),
+                          pathutil::normalizeAbsolute(path, "/"), err});
     } else {
         message_.clear();
         messageIsError_ = false;
@@ -627,12 +648,17 @@ void App::executeMenu(MenuAct act) {
             std::string l = selectedName(0);
             std::string r = selectedName(1);
             refreshBoth(l, r);
-            message_ = showHidden_ ? "Arquivos ocultos exibidos." : "Arquivos ocultos ocultados.";
+            message_ = showHidden_
+                           ? T("Arquivos ocultos exibidos.", "Hidden files shown.")
+                           : T("Arquivos ocultos ocultados.", "Hidden files hidden.");
             messageIsError_ = false;
             break;
         }
         case MenuAct::Places:
             openPlacesMenu();
+            break;
+        case MenuAct::ToggleLanguage:
+            toggleLanguage();
             break;
         case MenuAct::Help:
             showHelp();
@@ -650,13 +676,14 @@ void App::executeMenu(MenuAct act) {
             goPlace(pathutil::join(cfg_.home, ".config/retroarch/saves"), "Saves");
             break;
         case MenuAct::GoStates:
-            goPlace(pathutil::join(cfg_.home, ".config/retroarch/states"), "Estados");
+            goPlace(pathutil::join(cfg_.home, ".config/retroarch/states"),
+                    T("Estados", "States"));
             break;
         case MenuAct::GoTF2:
-            goPlace(cfg_.externalPath, "Cartao TF-2");
+            goPlace(cfg_.externalPath, T("Cartao TF-2", "TF-2 card"));
             break;
         case MenuAct::GoRoot:
-            goPlace("/", "Raiz");
+            goPlace("/", T("Raiz", "Root"));
             break;
         case MenuAct::Close:
         case MenuAct::None:
@@ -665,31 +692,50 @@ void App::executeMenu(MenuAct act) {
 }
 
 void App::showHelp() {
-    msgTitle_ = "Ajuda";
-    msgLines_ = {
-        "Controle:",
-        "  D-pad / stick  move a selecao",
-        "  Esquerda/Direita troca de painel",
-        "  A  abre pasta / confirma",
-        "  B  volta para a pasta anterior",
-        "  X  copia para o outro painel",
-        "  Y  move para o outro painel",
-        "  L / R  pagina para cima/baixo",
-        "  Select  menu de locais",
-        "  Start  menu de acoes",
-        "",
-        "Apagar e substituir pedem confirmacao.",
-        "FAT/exFAT nao tem lixeira: nao ha como desfazer.",
-        "Escrita permitida so em Home e no cartao TF-2."
-    };
+    msgTitle_ = T("Ajuda", "Help");
+    if (lang_ == Lang::En) {
+        msgLines_ = {
+            "Controls:",
+            "  D-pad / stick  move selection",
+            "  Left/Right  switch panel",
+            "  A  open folder / confirm",
+            "  B  back to parent folder",
+            "  X  copy to other panel",
+            "  Y  move to other panel",
+            "  L / R  page up/down",
+            "  Select  places menu",
+            "  Start  actions menu (incl. language)",
+            "",
+            "Delete and replace ask for confirmation.",
+            "FAT/exFAT has no trash: it cannot be undone.",
+            "Writing allowed only in Home and on the TF-2 card."
+        };
+    } else {
+        msgLines_ = {
+            "Controle:",
+            "  D-pad / stick  move a selecao",
+            "  Esquerda/Direita troca de painel",
+            "  A  abre pasta / confirma",
+            "  B  volta para a pasta anterior",
+            "  X  copia para o outro painel",
+            "  Y  move para o outro painel",
+            "  L / R  pagina para cima/baixo",
+            "  Select  menu de locais",
+            "  Start  menu de acoes (inclui idioma)",
+            "",
+            "Apagar e substituir pedem confirmacao.",
+            "FAT/exFAT nao tem lixeira: nao ha como desfazer.",
+            "Escrita permitida so em Home e no cartao TF-2."
+        };
+    }
     mode_ = Mode::Message;
 }
 
 void App::openRename() {
     if (selectedName(active_).empty()) return;
-    kb_ = VirtualKeyboard(selectedName(active_));
-    kbTitle_ = "Renomear";
-    kbPrompt_ = "Novo nome:";
+    kb_ = VirtualKeyboard(selectedName(active_), lang_);
+    kbTitle_ = T("Renomear", "Rename");
+    kbPrompt_ = T("Novo nome:", "New name:");
     kbError_.clear();
     kbPurpose_ = KbPurpose::Rename;
     kbTarget_ = selectedPath(active_);
@@ -699,13 +745,13 @@ void App::openRename() {
 void App::openNewFolder() {
     std::string probe = pathutil::join(panels_[active_].path, ".glosfiles-nova-pasta");
     std::string reason;
-    if (!policy_.isWritable(probe, reason)) {
-        showError("Nova pasta", {reason});
+    if (!policy_.isWritable(probe, reason, lang_)) {
+        showError(T("Nova pasta", "New folder"), {reason});
         return;
     }
-    kb_ = VirtualKeyboard("");
-    kbTitle_ = "Nova pasta";
-    kbPrompt_ = "Nome da pasta:";
+    kb_ = VirtualKeyboard("", lang_);
+    kbTitle_ = T("Nova pasta", "New folder");
+    kbPrompt_ = T("Nome da pasta:", "Folder name:");
     kbError_.clear();
     kbPurpose_ = KbPurpose::NewFolder;
     kbTarget_ = panels_[active_].path;
@@ -732,14 +778,14 @@ bool App::handleKeyboard(Action a) {
                 submitKeyboard();
             } else if (r == KbResult::Cancel) {
                 mode_ = Mode::Main;
-                message_ = "Operacao cancelada.";
+                message_ = T("Operacao cancelada.", "Operation cancelled.");
                 messageIsError_ = false;
             }
             return true;
         }
         case Action::Back:
             mode_ = Mode::Main;
-            message_ = "Operacao cancelada.";
+            message_ = T("Operacao cancelada.", "Operation cancelled.");
             messageIsError_ = false;
             return true;
         default:
@@ -755,73 +801,160 @@ void App::submitKeyboard() {
         std::string oldName = pathutil::base(oldPath);
         if (name == oldName) {
             mode_ = Mode::Main;
-            message_ = "Nada alterado.";
+            message_ = T("Nada alterado.", "Nothing changed.");
             messageIsError_ = false;
             return;
         }
         std::string err;
-        if (!validateName(name, isFatLike(parentDir), err)) {
+        if (!validateName(name, isFatLike(parentDir), err, lang_)) {
             kbError_ = err;
             return;
         }
         std::string dst = pathutil::join(parentDir, name);
         std::string reason;
-        if (!policy_.isWritable(oldPath, reason)) {
+        if (!policy_.isWritable(oldPath, reason, lang_)) {
             mode_ = Mode::Main;
-            showError("Operacao nao permitida", {reason});
+            showError(T("Operacao nao permitida", "Operation not allowed"), {reason});
             return;
         }
-        if (!policy_.isWritable(dst, reason)) {
+        if (!policy_.isWritable(dst, reason, lang_)) {
             mode_ = Mode::Main;
-            showError("Operacao nao permitida", {reason});
+            showError(T("Operacao nao permitida", "Operation not allowed"), {reason});
             return;
         }
-        FsResult r = renamePath(oldPath, dst);
+        FsResult r = renamePath(oldPath, dst, lang_);
         if (!r.ok) {
             mode_ = Mode::Main;
             refreshAfterActive("");
-            showError("Nao foi possivel renomear", {r.error});
+            showError(T("Nao foi possivel renomear", "Could not rename"), {r.error});
             return;
         }
         mode_ = Mode::Main;
         refreshAfterActive(name);
-        message_ = "Renomeado para: " + name;
+        message_ = std::string(T("Renomeado para: ", "Renamed to: ")) + name;
         messageIsError_ = false;
         return;
     }
     if (kbPurpose_ == KbPurpose::NewFolder) {
         std::string dir = kbTarget_;
         std::string err;
-        if (!validateName(name, isFatLike(dir), err)) {
+        if (!validateName(name, isFatLike(dir), err, lang_)) {
             kbError_ = err;
             return;
         }
         std::string dst = pathutil::join(dir, name);
         std::string reason;
-        if (!policy_.isWritable(dst, reason)) {
+        if (!policy_.isWritable(dst, reason, lang_)) {
             mode_ = Mode::Main;
-            showError("Operacao nao permitida", {reason});
+            showError(T("Operacao nao permitida", "Operation not allowed"), {reason});
             return;
         }
-        FsResult r = createDirectory(dst);
+        FsResult r = createDirectory(dst, lang_);
         if (!r.ok) {
             mode_ = Mode::Main;
             refreshAfterActive("");
-            showError("Nao foi possivel criar a pasta", {r.error});
+            showError(T("Nao foi possivel criar a pasta", "Could not create folder"), {r.error});
             return;
         }
         mode_ = Mode::Main;
         refreshAfterActive(name);
-        message_ = "Pasta criada: " + name;
+        message_ = std::string(T("Pasta criada: ", "Folder created: ")) + name;
         messageIsError_ = false;
         return;
     }
     mode_ = Mode::Main;
 }
 
+void App::toggleLanguage() {
+    lang_ = (lang_ == Lang::Pt) ? Lang::En : Lang::Pt;
+    detailAnimKey_.clear();
+    detailOffset_ = 0;
+    // Regera mensagens de erro de lista (openError) no idioma novo.
+    refreshBoth(selectedName(0), selectedName(1));
+    if (languageHook_) languageHook_(lang_);
+    message_ = T("Idioma alterado para Portugues.", "Language changed to English.");
+    messageIsError_ = false;
+}
+
+std::string App::detailLineText() const {
+    if (!selectedName(active_).empty()) {
+        const DirEntry& e = panels_[active_].entries[panels_[active_].selected];
+        return std::string(T("Selecionado: ", "Selected: ")) + e.name + (e.isDir ? "/" : "");
+    }
+    return T("Selecionado: (nenhum)", "Selected: (none)");
+}
+
+std::string App::idleInfoText() const {
+    const Panel& p = panels_[active_];
+    if (selectedName(active_).empty()) {
+        return T("Pasta vazia. B volta ou Start abre o menu.",
+                 "Empty folder. B goes back or Start opens the menu.");
+    }
+    const DirEntry& e = p.entries[p.selected];
+    const char* tipo = e.isDir ? T("pasta", "folder")
+                       : e.isSymlink ? T("link", "link")
+                       : e.isRegular ? T("arquivo", "file")
+                                     : T("outro", "other");
+    std::string out = std::string(T("Tipo: ", "Type: ")) + tipo;
+    if (!e.isDir) {
+        out += std::string(T(" | Tam: ", " | Size: ")) + pathutil::formatSize(e.size);
+    }
+    out += std::string(T(" | Modificado: ", " | Modified: ")) +
+           pathutil::formatDateTime(e.mtime);
+    return out;
+}
+
+bool App::animatingDetail() const {
+    if (mode_ != Mode::Main || progress_.active) return false;
+    return pathutil::displayWidth(detailLineText()) > static_cast<size_t>(viewCols_ < 1 ? 1 : viewCols_);
+}
+
+bool App::tickAnimation(uint64_t nowMs) {
+    if (mode_ != Mode::Main || progress_.active) {
+        detailAnimKey_.clear();
+        detailOffset_ = 0;
+        return false;
+    }
+    std::string text = detailLineText();
+    std::string key = text + "\x1f" + std::to_string(viewCols_);
+    if (key != detailAnimKey_) {
+        detailAnimKey_ = key;
+        detailStartMs_ = nowMs;
+        detailOffset_ = 0;
+        return false;
+    }
+    size_t total = pathutil::displayWidth(text);
+    size_t width = static_cast<size_t>(viewCols_ < 1 ? 1 : viewCols_);
+    if (total <= width) {
+        if (detailOffset_ != 0) {
+            detailOffset_ = 0;
+            return true;
+        }
+        return false;
+    }
+    int maxOff = static_cast<int>(total - width);
+    uint64_t elapsed = nowMs >= detailStartMs_ ? nowMs - detailStartMs_ : 0;
+    uint64_t scrollMs = static_cast<uint64_t>(maxOff) * kMarqueeStepMs;
+    uint64_t cycle = kMarqueeStartMs + scrollMs + kMarqueeEndMs;
+    uint64_t phase = cycle == 0 ? 0 : elapsed % cycle;
+    int off = 0;
+    if (phase < kMarqueeStartMs) {
+        off = 0;
+    } else if (phase < kMarqueeStartMs + scrollMs) {
+        off = static_cast<int>((phase - kMarqueeStartMs) / kMarqueeStepMs);
+    } else {
+        off = maxOff;
+    }
+    if (off != detailOffset_) {
+        detailOffset_ = off;
+        return true;
+    }
+    return false;
+}
+
 bool App::requireWritable(const std::string& path, const std::string& title) {
     std::string reason;
-    if (!policy_.isWritable(path, reason)) {
+    if (!policy_.isWritable(path, reason, lang_)) {
         showError(title, {reason});
         return false;
     }
@@ -833,22 +966,24 @@ void App::initiateDelete() {
     const Panel& p = panels_[active_];
     const DirEntry& e = p.entries[p.selected];
     std::string target = selectedPath(active_);
-    if (!requireWritable(target, "Operacao nao permitida")) return;
+    if (!requireWritable(target, T("Operacao nao permitida", "Operation not allowed"))) return;
     pending_.kind = PendingOp::Delete;
     pending_.src = target;
     pending_.dst.clear();
     pending_.srcMount = mountIdentityAt(target);
     pending_.dstMount.clear();
-    confirmTitle_ = "Apagar";
+    confirmTitle_ = T("Apagar", "Delete");
     confirmLines_.clear();
     if (e.isDir) {
-        confirmLines_.push_back("Apagar a pasta e TODO o contenido:");
+        confirmLines_.push_back(T("Apagar a pasta e TODO o contenido:",
+                                  "Delete the folder and ALL of its contents:"));
     } else {
-        confirmLines_.push_back("Apagar o arquivo:");
+        confirmLines_.push_back(T("Apagar o arquivo:", "Delete the file:"));
     }
     confirmLines_.push_back(e.name);
-    confirmLines_.push_back("Sem lixeira. Nao pode ser desfeito.");
-    confirmButtons_ = {"Cancelar", "Apagar"};
+    confirmLines_.push_back(T("Sem lixeira. Nao pode ser desfeito.",
+                              "No trash. This cannot be undone."));
+    confirmButtons_ = {T("Cancelar", "Cancel"), T("Apagar", "Delete")};
     confirmSel_ = 0;
     mode_ = Mode::Confirm;
 }
@@ -867,20 +1002,22 @@ bool App::checkSpace(const std::string& src, const std::string& dst, bool move,
     }
     if (!needSpace) return true;
     std::string err;
-    uint64_t total = treeSize(src, err);
+    uint64_t total = treeSize(src, err, 64, lang_);
     if (total == UINT64_MAX) {
-        showError(move ? "Mover" : "Copiar", {err.empty() ? "Nao foi possivel ler a origem." : err});
+        showError(move ? T("Mover", "Move") : T("Copiar", "Copy"),
+                  {err.empty() ? T("Nao foi possivel ler a origem.", "Could not read the source.")
+                               : err});
         return false;
     }
     VolumeInfo vol;
-    if (!statVolume(pathutil::parent(dst), vol, err)) {
-        showError(move ? "Mover" : "Copiar", {err});
+    if (!statVolume(pathutil::parent(dst), vol, err, lang_)) {
+        showError(move ? T("Mover", "Move") : T("Copiar", "Copy"), {err});
         return false;
     }
     if (total > vol.freeAvail) {
-        showError("Espaco insuficiente",
-                  {"Precisa: " + pathutil::formatSize(total),
-                   "Livre: " + pathutil::formatSize(vol.freeAvail)});
+        showError(T("Espaco insuficiente", "Not enough space"),
+                  {std::string(T("Precisa: ", "Need: ")) + pathutil::formatSize(total),
+                   std::string(T("Livre: ", "Free: ")) + pathutil::formatSize(vol.freeAvail)});
         return false;
     }
     return true;
@@ -896,21 +1033,24 @@ void App::initiateTransfer(bool move) {
     std::string src = pathutil::join(srcP.path, e.name);
     std::string dst = pathutil::join(dstP.path, e.name);
     if (src == dst) {
-        message_ = "Origem e destino iguais.";
+        message_ = T("Origem e destino iguais.", "Source and destination are the same.");
         messageIsError_ = true;
         return;
     }
     if (!dstP.openError.empty()) {
-        showError(move ? "Mover" : "Copiar", {"O painel de destino nao esta disponivel:", dstP.openError});
+        showError(move ? T("Mover", "Move") : T("Copiar", "Copy"),
+                  {T("O painel de destino nao esta disponivel:",
+                     "The destination panel is not available:"),
+                   dstP.openError});
         return;
     }
     std::string reason;
-    if (!policy_.isWritable(dst, reason)) {
-        showError("Operacao nao permitida", {reason});
+    if (!policy_.isWritable(dst, reason, lang_)) {
+        showError(T("Operacao nao permitida", "Operation not allowed"), {reason});
         return;
     }
-    if (move && !policy_.isWritable(src, reason)) {
-        showError("Operacao nao permitida", {reason});
+    if (move && !policy_.isWritable(src, reason, lang_)) {
+        showError(T("Operacao nao permitida", "Operation not allowed"), {reason});
         return;
     }
     struct stat dstSt;
@@ -919,8 +1059,10 @@ void App::initiateTransfer(bool move) {
         // Pasta no destino nunca e substituida automaticamente; recusa antes de
         // pedir confirmacao (inclusive quando a origem e um arquivo).
         if (e.isDir || S_ISDIR(dstSt.st_mode)) {
-            showError(move ? "Mover" : "Copiar",
-                      {"Destino ja existe:", dst, "Apague ou renomeie o destino antes."});
+            showError(move ? T("Mover", "Move") : T("Copiar", "Copy"),
+                      {T("Destino ja existe:", "Destination already exists:"), dst,
+                       T("Apague ou renomeie o destino antes.",
+                         "Delete or rename the destination first.")});
             return;
         }
         if (!checkSpace(src, dst, move, e)) return;
@@ -929,9 +1071,10 @@ void App::initiateTransfer(bool move) {
         pending_.dst = dst;
         pending_.srcMount = mountIdentityAt(src);
         pending_.dstMount = mountIdentityAt(dst);
-        confirmTitle_ = move ? "Mover" : "Copiar";
-        confirmLines_ = {"Destino ja existe:", pathutil::base(dst), "Substituir o arquivo?"};
-        confirmButtons_ = {"Cancelar", "Substituir"};
+        confirmTitle_ = move ? T("Mover", "Move") : T("Copiar", "Copy");
+        confirmLines_ = {T("Destino ja existe:", "Destination already exists:"),
+                         pathutil::base(dst), T("Substituir o arquivo?", "Replace the file?")};
+        confirmButtons_ = {T("Cancelar", "Cancel"), T("Substituir", "Replace")};
         confirmSel_ = 0;
         mode_ = Mode::Confirm;
         return;
@@ -943,15 +1086,16 @@ void App::initiateTransfer(bool move) {
 void App::executeTransfer(bool move, const std::string& src, const std::string& dst,
                           bool overwrite) {
     std::string reason;
-    if (!policy_.isWritable(dst, reason) || (move && !policy_.isWritable(src, reason))) {
+    if (!policy_.isWritable(dst, reason, lang_) ||
+        (move && !policy_.isWritable(src, reason, lang_))) {
         std::string l = selectedName(0);
         std::string r = selectedName(1);
         refreshBoth(l, r);
-        showError("Operacao nao permitida", {reason});
+        showError(T("Operacao nao permitida", "Operation not allowed"), {reason});
         return;
     }
     progress_.active = true;
-    progress_.title = move ? "Movendo" : "Copiando";
+    progress_.title = move ? T("Movendo", "Moving") : T("Copiando", "Copying");
     progress_.current = pathutil::base(src);
     progress_.done = 0;
     progress_.total = 0;
@@ -976,7 +1120,8 @@ void App::executeTransfer(bool move, const std::string& src, const std::string& 
         return cancelHook_();
     };
 
-    FsResult r = move ? movePath(src, dst, overwrite, cb) : copyPath(src, dst, overwrite, cb);
+    FsResult r = move ? movePath(src, dst, overwrite, cb, false, lang_)
+                       : copyPath(src, dst, overwrite, cb, lang_);
     progress_.active = false;
 
     std::string srcName = pathutil::base(src);
@@ -992,31 +1137,32 @@ void App::executeTransfer(bool move, const std::string& src, const std::string& 
     refreshBoth(leftSel, rightSel);
 
     if (r.ok) {
-        message_ = (move ? "Movido: " : "Copiado: ") + dstName;
+        message_ = std::string(move ? T("Movido: ", "Moved: ") : T("Copiado: ", "Copied: ")) +
+                   dstName;
         messageIsError_ = false;
     } else if (r.cancelled) {
-        message_ = "Operacao cancelada.";
+        message_ = T("Operacao cancelada.", "Operation cancelled.");
         messageIsError_ = false;
     } else {
-        showError(move ? "Mover" : "Copiar", {r.error});
+        showError(move ? T("Mover", "Move") : T("Copiar", "Copy"), {r.error});
     }
 }
 
 void App::executeDelete(const std::string& target) {
     std::string reason;
-    if (!policy_.isWritable(target, reason)) {
+    if (!policy_.isWritable(target, reason, lang_)) {
         refreshBoth(selectedName(0), selectedName(1));
-        showError("Operacao nao permitida", {reason});
+        showError(T("Operacao nao permitida", "Operation not allowed"), {reason});
         return;
     }
     std::string name = pathutil::base(target);
-    FsResult r = removePath(target);
+    FsResult r = removePath(target, lang_);
     refreshAfterActive("");
     if (r.ok) {
-        message_ = "Apagado: " + name;
+        message_ = std::string(T("Apagado: ", "Deleted: ")) + name;
         messageIsError_ = false;
     } else {
-        showError("Apagar", {r.error});
+        showError(T("Apagar", "Delete"), {r.error});
     }
 }
 
@@ -1027,7 +1173,8 @@ bool App::tick() {
         if (pathutil::isUnder(panels_[i].path, cfg_.externalPath)) {
             std::string err;
             if (!navigatePanel(i, cfg_.home, "", err)) navigatePanel(i, "/", "", err);
-            message_ = "Cartao TF-2 removido. Painel voltou para Home.";
+            message_ = T("Cartao TF-2 removido. Painel voltou para Home.",
+                         "TF-2 card removed. Panel returned to Home.");
             messageIsError_ = true;
             changed = true;
         }
@@ -1039,7 +1186,8 @@ bool App::tick() {
                             pathutil::isUnder(kbTarget_, cfg_.externalPath);
     if ((mode_ == Mode::Confirm && pendingExternal) || keyboardExternal) {
         cancelPendingForMountChange();
-        message_ = "Cartao TF-2 removido. Operacao cancelada por seguranca.";
+        message_ = T("Cartao TF-2 removido. Operacao cancelada por seguranca.",
+                         "TF-2 card removed. Operation cancelled for safety.");
         messageIsError_ = true;
         changed = true;
     }
@@ -1074,9 +1222,9 @@ void App::drawMain(Canvas& c) const {
 
     // Barra de titulo
     const Panel& ap = panels_[active_];
-    std::string freeText = "Livre: ?";
-    if (ap.vol.ok) freeText = "Livre: " + pathutil::formatSize(ap.vol.freeAvail);
-    std::string titleLeft = " Explorador R36S - goodluckOS";
+    std::string freeText = T("Livre: ?", "Free: ?");
+    if (ap.vol.ok) freeText = std::string(T("Livre: ", "Free: ")) + pathutil::formatSize(ap.vol.freeAvail);
+    std::string titleLeft = T(" Explorador R36S - goodluckOS", " R36S File Explorer - goodluckOS");
     c.fillRect(0, 0, W, 1, ' ', ST_INVERSE | ST_BOLD);
     c.text(0, 0, titleLeft, ST_INVERSE | ST_BOLD, W);
     int fw = static_cast<int>(pathutil::displayWidth(freeText));
@@ -1089,7 +1237,7 @@ void App::drawMain(Canvas& c) const {
         bool writable = false;
         {
             std::string reason;
-            writable = policy_.isWritable(pathutil::join(p.path, ".glosfiles-probe"), reason);
+            writable = policy_.isWritable(pathutil::join(p.path, ".glosfiles-probe"), reason, lang_);
         }
         std::string hdr = std::string(idx == active_ ? "* " : "  ") + (idx == 0 ? "A" : "B") +
                           ": " + p.path;
@@ -1100,8 +1248,9 @@ void App::drawMain(Canvas& c) const {
 
         int nameW = w - 19;
         if (nameW < 1) nameW = 1;
-        std::string cols = pathutil::padRight("Nome", static_cast<size_t>(nameW)) + " T " +
-                           pathutil::padLeft("Tam", 7) + " " + pathutil::padRight("Data", 8);
+        std::string cols = pathutil::padRight(T("Nome", "Name"), static_cast<size_t>(nameW)) +
+                           " T " + pathutil::padLeft(T("Tam", "Size"), 7) + " " +
+                           pathutil::padRight(T("Data", "Date"), 8);
         c.text(x, 2, cols, ST_CYAN | ST_BOLD, w);
 
         for (int r = 0; r < rows; ++r) {
@@ -1133,10 +1282,12 @@ void App::drawMain(Canvas& c) const {
                 c.text(x, y, line, style, w);
             } else if (r == 0) {
                 if (!p.openError.empty()) {
-                    c.text(x, y, pathutil::fitRight("(erro) " + p.openError, static_cast<size_t>(w)),
+                    c.text(x, y,
+                           pathutil::fitRight(std::string(T("(erro) ", "(error) ")) + p.openError,
+                                              static_cast<size_t>(w)),
                            ST_RED, w);
                 } else {
-                    c.text(x, y, "(vazio)", ST_DIM, w);
+                    c.text(x, y, T("(vazio)", "(empty)"), ST_DIM, w);
                 }
             }
         }
@@ -1148,38 +1299,36 @@ void App::drawMain(Canvas& c) const {
     }
     drawPanel(1, leftW + 1, rightW);
 
-    // Linha de detalhes
+    // Linha de detalhes: nome completo rola como letreiro quando nao cabe.
     int detailY = H - 3;
     if (detailY >= 0) {
-        std::string detail;
-        const Panel& p = panels_[active_];
-        if (!selectedName(active_).empty()) {
-            const DirEntry& e = p.entries[p.selected];
-            std::string tipo = e.isDir ? "pasta" : e.isSymlink ? "link" : e.isRegular ? "arquivo" : "outro";
-            std::string tam = e.isDir ? "-" : pathutil::formatSize(e.size);
-            detail = "Selecionado: " + e.name + (e.isDir ? "/" : "") + " | tipo: " + tipo +
-                     " | tam: " + tam + " | " + pathutil::formatDateTime(e.mtime);
-        } else {
-            detail = "Selecionado: (nenhum)";
-        }
+        std::string detail = detailLineText();
+        std::string key = detail + "\x1f" + std::to_string(viewCols_);
+        int off = (detailAnimKey_ == key) ? detailOffset_ : 0;
+        std::string shown = sliceColumns(detail, static_cast<size_t>(std::max(0, off)),
+                                         static_cast<size_t>(W));
         c.fillRect(0, detailY, W, 1, ' ', ST_DIM);
-        c.text(0, detailY, pathutil::fitRight(detail, static_cast<size_t>(W)), ST_DIM, W);
+        c.text(0, detailY, pathutil::padRight(shown, static_cast<size_t>(W)), ST_DIM, W);
     }
 
-    // Linha de mensagem
+    // Linha de mensagem: acao recente ou, quando nada aconteceu, os dados do item.
     int msgY = H - 2;
     if (msgY >= 0) {
         c.fillRect(0, msgY, W, 1, ' ', ST_NONE);
         if (!message_.empty()) {
             uint8_t st = messageIsError_ ? ST_RED : ST_GREEN;
             c.text(0, msgY, pathutil::fitRight(message_, static_cast<size_t>(W)), st, W);
+        } else {
+            c.text(0, msgY, pathutil::fitRight(idleInfoText(), static_cast<size_t>(W)), ST_DIM, W);
         }
     }
 
     // Dicas
     int hintY = H - 1;
     if (hintY >= 0) {
-        std::string hints = "A Abrir  B Voltar  X Copiar  Y Mover  L/R Pagina  Select Locais  Start Menu";
+        std::string hints = T(
+            "A Abrir  B Voltar  X Copiar  Y Mover  L/R Pagina  Select Locais  Start Menu",
+            "A Open  B Back  X Copy  Y Move  L/R Page  Select Places  Start Menu");
         c.fillRect(0, hintY, W, 1, ' ', ST_INVERSE);
         c.text(0, hintY, pathutil::fitRight(hints, static_cast<size_t>(W)), ST_INVERSE, W);
     }
@@ -1199,7 +1348,8 @@ void App::drawMenu(Canvas& c) const {
     int boxH = visible + 3;
     int x = std::max(0, (W - boxW) / 2);
     int y = std::max(0, (H - boxH) / 2);
-    drawBox(c, x, y, boxW, boxH, menuKind_ == MenuKind::Start ? "Menu" : "Locais");
+    drawBox(c, x, y, boxW, boxH,
+            menuKind_ == MenuKind::Start ? "Menu" : T("Locais", "Places"));
     int top = 0;
     if (menuSel_ >= visible) top = menuSel_ - visible + 1;
     if (top < 0) top = 0;
@@ -1211,7 +1361,9 @@ void App::drawMenu(Canvas& c) const {
         c.fillRect(x + 2, y + 1 + r, boxW - 4, 1, ' ', st);
         c.text(x + 2, y + 1 + r, pathutil::fitRight(label, static_cast<size_t>(boxW - 4)), st, boxW - 4);
     }
-    c.text(x + 2, y + boxH - 2, pathutil::fitRight("A Escolher   B Fechar", static_cast<size_t>(boxW - 4)),
+    c.text(x + 2, y + boxH - 2,
+           pathutil::fitRight(T("A Escolher   B Fechar", "A Choose   B Close"),
+                              static_cast<size_t>(boxW - 4)),
            ST_DIM, boxW - 4);
 }
 
@@ -1245,7 +1397,7 @@ void App::drawMessage(Canvas& c) const {
                pathutil::fitRight(lines[i], static_cast<size_t>(innerW)), st, innerW);
     }
     c.text(x + 2, y + boxH - 2,
-           centerText("A Continuar", innerW), ST_YELLOW, innerW);
+           centerText(T("A Continuar", "A Continue"), innerW), ST_YELLOW, innerW);
 }
 
 void App::drawConfirm(Canvas& c) const {
@@ -1288,7 +1440,8 @@ void App::drawConfirm(Canvas& c) const {
         c.text(bx, by, label, st, lw);
         bx += lw + 2;
     }
-    c.text(x + 2, y + boxH - 2, centerText("A Confirma   B Cancela", innerW), ST_DIM, innerW);
+    c.text(x + 2, y + boxH - 2,
+           centerText(T("A Confirma   B Cancela", "A Confirm   B Cancel"), innerW), ST_DIM, innerW);
 }
 
 void App::drawKeyboard(Canvas& c) const {
@@ -1320,10 +1473,10 @@ void App::drawKeyboard(Canvas& c) const {
         status = kbError_;
         st = ST_RED;
     } else if (kb_.shift()) {
-        status = "MAIUSCULAS";
+        status = T("MAIUSCULAS", "CAPS");
         st = ST_YELLOW;
     } else if (kb_.page() == 1) {
-        status = "Simbolos";
+        status = T("Simbolos", "Symbols");
         st = ST_CYAN;
     }
     c.text(tx, y + 3, pathutil::fitRight(status, static_cast<size_t>(innerW)), st, innerW);
@@ -1351,7 +1504,9 @@ void App::drawKeyboard(Canvas& c) const {
     }
     if (y + 10 < y + boxH - 1) {
         c.text(tx, y + 10,
-               pathutil::fitRight("A Teclar  B Cancelar  Setas navegam", static_cast<size_t>(innerW)),
+               pathutil::fitRight(T("A Teclar  B Cancelar  Setas navegam",
+                                    "A Type  B Cancel  Arrows move"),
+                                  static_cast<size_t>(innerW)),
                ST_DIM, innerW);
     }
 }
@@ -1386,5 +1541,5 @@ void App::drawProgress(Canvas& c) const {
                         (progress_.total > 0 ? pathutil::formatSize(progress_.total) : "?") +
                         "  (" + std::to_string(pct) + "%)";
     c.text(x + 2, y + 3, pathutil::fitRight(bytes, static_cast<size_t>(innerW)), ST_NONE, innerW);
-    c.text(x + 2, y + 5, centerText("B Cancela", innerW), ST_YELLOW, innerW);
+    c.text(x + 2, y + 5, centerText(T("B Cancela", "B Cancel"), innerW), ST_YELLOW, innerW);
 }

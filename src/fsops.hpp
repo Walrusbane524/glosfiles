@@ -7,6 +7,8 @@
 #include <sys/types.h>
 #include <vector>
 
+#include "i18n.hpp"
+
 struct DirEntry {
     std::string name;
     bool isDir = false;
@@ -46,12 +48,15 @@ struct OpCallbacks {
 
 // Lista uma pasta. Ordena pastas primeiro, depois nome sem diferenciar maiusculas.
 bool listDirectory(const std::string& path, std::vector<DirEntry>& out, std::string& error,
-                   bool showHidden);
-bool statEntry(const std::string& path, DirEntry& out, std::string& error);
-bool statVolume(const std::string& path, VolumeInfo& out, std::string& error);
+                   bool showHidden, Lang lang = Lang::Pt);
+bool statEntry(const std::string& path, DirEntry& out, std::string& error,
+               Lang lang = Lang::Pt);
+bool statVolume(const std::string& path, VolumeInfo& out, std::string& error,
+                Lang lang = Lang::Pt);
 
 // Soma o tamanho dos arquivos (sem seguir symlinks). Retorna UINT64_MAX em erro.
-uint64_t treeSize(const std::string& path, std::string& error, int maxDepth = 64);
+uint64_t treeSize(const std::string& path, std::string& error, int maxDepth = 64,
+                  Lang lang = Lang::Pt);
 
 // Tipo do sistema de arquivos que contem o caminho (ex.: "vfat", "exfat").
 std::string fsTypeAt(const std::string& path);
@@ -60,16 +65,18 @@ std::string fsTypeAt(const std::string& path);
 std::string mountIdentityAt(const std::string& path);
 
 // Valida um nome de arquivo/pasta. Em FAT/exFAT tambem recusa caracteres proibidos.
-bool validateName(const std::string& name, bool fatLike, std::string& error);
+bool validateName(const std::string& name, bool fatLike, std::string& error,
+                  Lang lang = Lang::Pt);
 
 FsResult copyPath(const std::string& src, const std::string& dst, bool overwrite,
-                  const OpCallbacks& cb = OpCallbacks());
+                  const OpCallbacks& cb = OpCallbacks(), Lang lang = Lang::Pt);
 // forceCopyFallback=true forca o caminho copiar+apagar (usado em testes).
 FsResult movePath(const std::string& src, const std::string& dst, bool overwrite,
-                  const OpCallbacks& cb = OpCallbacks(), bool forceCopyFallback = false);
-FsResult removePath(const std::string& path);
-FsResult renamePath(const std::string& src, const std::string& dst);
-FsResult createDirectory(const std::string& path);
+                  const OpCallbacks& cb = OpCallbacks(), bool forceCopyFallback = false,
+                  Lang lang = Lang::Pt);
+FsResult removePath(const std::string& path, Lang lang = Lang::Pt);
+FsResult renamePath(const std::string& src, const std::string& dst, Lang lang = Lang::Pt);
+FsResult createDirectory(const std::string& path, Lang lang = Lang::Pt);
 
 // Verifica se o ponto de montagem aparece em /proc/self/mountinfo.
 bool mountTableContains(const std::string& mountPoint);
@@ -80,5 +87,7 @@ bool mountTableContains(const std::string& mountPoint);
 // o ponteiro fica nulo.
 namespace fsops_test {
 using ReaddirErrorHook = int (*)(const char* path, int callIndex);
+using MountIdentityHook = std::string (*)(const char* path);
 void setReaddirErrorHook(ReaddirErrorHook hook);
+void setMountIdentityHook(MountIdentityHook hook);
 }  // namespace fsops_test

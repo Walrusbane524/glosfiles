@@ -18,7 +18,9 @@ HOME_DIR="/home/player"
 TARGET_HOME="/home/player"
 ACTION="install"
 HOME_OPTION=""
+WORK_DIR=""
 TMP_BIN=""
+TMP_ICON=""
 TMP_APPS=""
 TMP_TRIM=""
 
@@ -46,8 +48,10 @@ die() {
 
 cleanup() {
     [ -z "$TMP_BIN" ] || rm -f "$TMP_BIN"
+    [ -z "$TMP_ICON" ] || rm -f "$TMP_ICON"
     [ -z "$TMP_APPS" ] || rm -f "$TMP_APPS"
     [ -z "$TMP_TRIM" ] || rm -f "$TMP_TRIM"
+    [ -z "$WORK_DIR" ] || rm -rf "$WORK_DIR"
 }
 trap cleanup 0 1 2 15
 
@@ -114,6 +118,12 @@ APPS_FILE="$HOME_DIR/apps.puppy"
 
 [ -d "$HOME_DIR" ] || die "$HOME_DIR nao existe. Rode este script dentro do goodluckOS ou copie a pasta para /home/player."
 
+# Temporarios ficam em uma pasta privada imprevisivel dentro da HOME, nunca em
+# nomes previsiveis que outro processo poderia trocar por symlink (o instalador
+# tambem pode rodar como root via SSH).
+WORK_DIR="$(mktemp -d "$HOME_DIR/.glosfiles-install.XXXXXX")" || die "nao foi possivel criar pasta temporaria em $HOME_DIR."
+chmod 700 "$WORK_DIR" 2>/dev/null || true
+
 # Com --sd, confere que a pasta parece mesmo a particao HOME do goodluckOS
 # (e nao a particao de boot ou root do cartao).
 if [ "$HOME_OPTION" = "sd" ] && [ ! -f "$APPS_FILE" ] && [ ! -d "$HOME_DIR/roms" ]; then
@@ -146,7 +156,8 @@ fix_owner() {
 # Remove o bloco marcado pelo proprio instalador e qualquer [ENTRY] antigo com
 # o nosso NAME. As demais entradas de apps.puppy sao preservadas.
 remove_entry() {
-    awk -v begin="$MARK_BEGIN" -v end="$MARK_END" -v name="$APP_NAME" '
+    bom="$(printf '\357\273\277')"
+    LC_ALL=C awk -v begin="$MARK_BEGIN" -v end="$MARK_END" -v name="$APP_NAME" -v bom="$bom" '
         function flush() {
             if (buf == "") return
             if (!skip) printf "%s", buf
@@ -154,6 +165,10 @@ remove_entry() {
             skip = 0
         }
         {
+            # UTF-8 BOM no inicio do arquivo (ex.: salvo pelo Bloco de Notas)
+            # impede o parser do Puppy de enxergar a primeira entrada; removemos.
+            if (NR == 1 && length($0) >= 3 && substr($0, 1, 3) == bom)
+                $0 = substr($0, 4)
             clean = $0
             sub(/\r$/, "", clean)
             if (clean == begin) { flush(); inmark = 1; next }
@@ -178,10 +193,10 @@ if [ "$ACTION" = "uninstall" ]; then
     [ -d "$HOME_DIR" ] || die "$HOME_DIR nao existe."
     changed=0
     if [ -f "$APPS_FILE" ]; then
-        TMP_APPS="$APPS_FILE.glosfiles-tmp.$$"
+        TMP_APPS="$WORK_DIR/apps.puppy.tmp"
         remove_entry "$APPS_FILE" "$TMP_APPS"
         if ! cmp -s "$APPS_FILE" "$TMP_APPS"; then
-            backup="$APPS_FILE.bak.$(date +%Y%m%d%H%M%S)"
+            backup="$(mktemp "$APPS_FILE.bak.$(date +%Y%m%d%H%M%S).XXXXXX")"
             cp "$APPS_FILE" "$backup"
             chmod 644 "$backup" 2>/dev/null || true
             fix_owner "$backup"
@@ -201,6 +216,19 @@ if [ "$ACTION" = "uninstall" ]; then
         rm -f "$DEST_BIN"
         echo "Binario removido de $DEST_BIN."
         changed=1
+    fi
+    if [ -f "$DEST_DIR/icon.png" ]; then
+        rm -f "$DEST_DIR/icon.png"
+        changed=1
+    fi
+    # Nao seguir um possivel symlink em data/ (poderia apontar para fora).
+    if [ ! -L "$DEST_DIR/data" ] && [ -d "$DEST_DIR/data" ] &&
+       [ -f "$DEST_DIR/data/language" ]; then
+        rm -f "$DEST_DIR/data/language"
+        changed=1
+    fi
+    if [ ! -L "$DEST_DIR/data" ]; then
+        rmdir "$DEST_DIR/data" 2>/dev/null || true
     fi
     rmdir "$DEST_DIR" 2>/dev/null || true
     if [ -d "$DEST_DIR" ]; then
@@ -227,6 +255,19 @@ do
 done
 [ -n "$SRC_BIN" ] || die "binario nao encontrado. Extraia o pacote glosfiles-r36s.zip inteiro antes de rodar o instalador."
 
+SRC_ICON=""
+for candidate in \
+    "$BASE_DIR/glosfiles/icon.png" \
+    "$BASE_DIR/icon.png" \
+    "$BASE_DIR/../packaging/icon.png"
+do
+    if [ -f "$candidate" ]; then
+        SRC_ICON="$candidate"
+        break
+    fi
+done
+[ -n "$SRC_ICON" ] || die "icone nao encontrado. Extraia o pacote glosfiles-r36s.zip inteiro antes de rodar o instalador."
+
 # Confere a integridade quando o pacote traz SHA256SUMS.
 SUM_FILE=""
 for candidate in "$BASE_DIR/SHA256SUMS" "$BASE_DIR/../SHA256SUMS"; do
@@ -249,7 +290,7 @@ fi
 # pela metade no lugar do anterior.
 mkdir -p "$DEST_DIR"
 chmod 755 "$DEST_DIR" 2>/dev/null || true
-TMP_BIN="$DEST_DIR/.glosfiles.new.$$"
+TMP_BIN="$WORK_DIR/glosfiles.new"
 cp "$SRC_BIN" "$TMP_BIN"
 chmod 755 "$TMP_BIN" 2>/dev/null || true
 fix_owner "$DEST_DIR" "$TMP_BIN"
@@ -257,8 +298,16 @@ mv -f "$TMP_BIN" "$DEST_BIN"
 TMP_BIN=""
 fix_owner "$DEST_BIN"
 
+TMP_ICON="$WORK_DIR/icon.new"
+cp "$SRC_ICON" "$TMP_ICON"
+chmod 644 "$TMP_ICON" 2>/dev/null || true
+fix_owner "$TMP_ICON"
+mv -f "$TMP_ICON" "$DEST_DIR/icon.png"
+TMP_ICON=""
+fix_owner "$DEST_DIR/icon.png"
+
 # Monta o novo apps.puppy em um temporario e so troca no final.
-TMP_APPS="$APPS_FILE.glosfiles-tmp.$$"
+TMP_APPS="$WORK_DIR/apps.puppy.tmp"
 if [ -f "$APPS_FILE" ]; then
     remove_entry "$APPS_FILE" "$TMP_APPS"
 else
@@ -267,7 +316,7 @@ fi
 if [ -s "$TMP_APPS" ]; then
     # Remove linhas em branco no final para que rodar o instalador de novo
     # produza exatamente o mesmo arquivo, sem acumular espacos.
-    TMP_TRIM="$APPS_FILE.glosfiles-trim.$$"
+    TMP_TRIM="$WORK_DIR/apps.puppy.trim"
     awk '
         /^[ \t\r]*$/ { blanks++; next }
         { while (blanks > 0) { print ""; blanks-- } print }
@@ -286,7 +335,7 @@ fi
     printf 'DESCRIPTION=Navegue e gerencie arquivos com o gamepad\n'
     printf 'TERMINAL=1\n'
     printf 'COMMAND=%s\n' "$TARGET_HOME/glosfiles/glosfiles"
-    printf 'ICON=/usr/share/icons/glos-logo.png\n'
+    printf 'ICON=%s/glosfiles/icon.png\n' "$TARGET_HOME"
     printf '%s\n' "$MARK_END"
 } >> "$TMP_APPS"
 
@@ -296,7 +345,7 @@ if [ -f "$APPS_FILE" ] && cmp -s "$TMP_APPS" "$APPS_FILE"; then
     echo "Atalho ja estava atualizado em $APPS_FILE."
 else
     if [ -f "$APPS_FILE" ]; then
-        backup="$APPS_FILE.bak.$(date +%Y%m%d%H%M%S)"
+        backup="$(mktemp "$APPS_FILE.bak.$(date +%Y%m%d%H%M%S).XXXXXX")"
         cp "$APPS_FILE" "$backup"
         chmod 644 "$backup" 2>/dev/null || true
         fix_owner "$backup"

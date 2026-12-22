@@ -256,6 +256,9 @@ def validate(zip_path):
     w, h = png_size(icon)
     need(1 <= w <= MAX_ICON_SIDE and 1 <= h <= MAX_ICON_SIDE,
          "icone: %dx%d excede o limite %dx%d" % (w, h, MAX_ICON_SIDE, MAX_ICON_SIDE))
+    # O launcher desenha ate 192x128 no tamanho original; maior que isso e cortado.
+    need((w, h) == (192, 128),
+         "icone: precisa ser 192x128 para preencher o tile sem corte (obtido %dx%d)" % (w, h))
     print("ok    icone: PNG %dx%d, %d bytes" % (w, h, len(icon)))
 
     bin_entry = prefix + BIN_NAME
@@ -301,6 +304,8 @@ def run_pty_tests(zf, prefix, qemu):
         env = dict(os.environ)
         env["HOME"] = home
         env["TERM"] = "linux"
+        env["GLOSFILES_LANG"] = "pt"
+        env.pop("GLOSFILES_LANG_FILE", None)
 
         # 1) Launcher: cd <pasta do app> && ./glosfiles (aqui com flags de desenvolvimento).
         s = Session([qemu, "./" + BIN_NAME, "--path", home, "--other", other,
@@ -339,6 +344,50 @@ def run_pty_tests(zf, prefix, qemu):
         need(rc == 0, "comando do app.puppy deveria sair com codigo 0, veio %r" % rc)
         need("\x1b[?1049l" in s.text, "terminal nao foi restaurado no comando do app.puppy")
         print("ok    execucao: comando exato do app.puppy (./glosfiles, sem argumentos) abriu e saiu com 0")
+        s = None
+
+        # 3) Idioma: sem GLOSFILES_LANG/override, troca para ingles e grava no data/language real.
+        env3 = dict(env)
+        env3.pop("GLOSFILES_LANG", None)
+        env3.pop("GLOSFILES_LANG_FILE", None)
+        env3["LANG"] = "C"
+        env3["LC_ALL"] = "C"
+        env3["GLOSFILES_LEFT"] = home
+        env3["GLOSFILES_RIGHT"] = os.path.join(home, "roms")
+        s = Session([qemu, "./" + BIN_NAME], env3, cwd=app_dir)
+        s.wait_for("Explorador R36S", label="inicio em portugues pela pasta do app")
+        s.wait_for("Selecionado:", label="detalhes antes de trocar idioma")
+        s.send(b"m")
+        s.wait_for("Menu", label="menu antes de trocar idioma")
+        for _ in range(7):
+            s.send(b"\x1b[B", pause=0.08)
+        s.send(b"\r")
+        s.wait_for("R36S File Explorer", label="ingles em ARM pelo menu")
+        s.wait_for("Language changed to English.", label="mensagem de idioma em ARM")
+        lang_path = os.path.join(app_dir, "data", "language")
+        need(os.path.isfile(lang_path), "ARM nao gravou data/language ao lado do app.puppy")
+        need(open(lang_path).read().strip() == "en", "data/language ARM nao contem en")
+        s.send(b"m")
+        s.wait_for("Language / Idioma: English", label="menu em ingles em ARM")
+        s.send(b"\x1b[A")
+        s.send(b"\r")
+        rc = s.finish()
+        need(rc == 0, "saida ARM depois de trocar idioma deveria ser 0, veio %r" % rc)
+        need("\x1b[?1049l" in s.text, "terminal ARM nao foi restaurado")
+        s = None
+
+        # 4) Reabrir o comando exato: data/language real mantem o ingles em ARM.
+        s = Session([qemu, "./" + BIN_NAME], env3, cwd=app_dir)
+        s.wait_for("R36S File Explorer", label="ingles persistido em ARM")
+        s.wait_for("Selected:", label="detalhes em ingles em ARM")
+        s.send(b"m")
+        s.wait_for("Language / Idioma: English", label="menu em ingles apos reabrir em ARM")
+        s.send(b"\x1b[A")
+        s.send(b"\r")
+        rc = s.finish()
+        need(rc == 0, "saida ARM ao reabrir deveria ser 0, veio %r" % rc)
+        need("\x1b[?1049l" in s.text, "terminal ARM nao foi restaurado ao reabrir")
+        print("ok    idioma: ARM trocou para ingles, gravou data/language e manteve ao reabrir")
         s = None
     finally:
         if s is not None and s.proc.poll() is None:

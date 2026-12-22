@@ -7,5 +7,5 @@ NAME=Explorador de Arquivos
 DESCRIPTION=Navegue e gerencie arquivos com o gamepad
 COMMAND=./glosfiles
 ICON=icon.png
-VERSION=1.1.0
+VERSION=1.2.0
 TERMINAL=1

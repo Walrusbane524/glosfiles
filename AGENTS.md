@@ -6,16 +6,19 @@ quem for mexer no codigo; o passo a passo do usuario esta no `README.md`.
 ## Mapa
 
 - `src/`: C++17 sem ncurses/SDL. `fsops` (copiar/mover/apagar/renomear), `policy`
-  (area gravavel), `app` (telas e acoes), `canvas`/`keyboard`/`input` (terminal e
-  gamepad), `main` (flags e loop).
+  (area gravavel), `app` (telas, acoes, letreiro e linha de ociosidade), `i18n`
+  (`Lang`, `tr(pt,en)`, `parse`), `canvas`/`keyboard`/`input` (terminal e gamepad),
+  `main` (flags, idioma salvo e loop).
 - `tests/`: `tests.cpp` (unitarios), `pty_test.py` (ponta a ponta em pseudo-terminal),
   `install_test.sh` (instalador em HOME temporaria), `app_zip_test.py` (regras do
   App Installer), `app_installer_real_test.py` (leitor C++ real do PR #103),
   `check_version.py` (consistencia de versao).
-- `scripts/`: `build-armhf.sh` (Zig 0.17.1 ou `arm-linux-gnueabihf-g++`) e
-  `package.sh` (pacotes classico e App Installer em `dist/`, fora do Git).
+- `scripts/`: `build-armhf.sh` (Zig 0.17.1 ou `arm-linux-gnueabihf-g++`),
+  `package.sh` (pacotes classico e App Installer em `dist/`, fora do Git) e
+  `make_icon.py` (gera `packaging/icon.png`).
 - `packaging/`: instalador classico POSIX, `apps.puppy.entry`, `app.puppy` +
-  `icon.png` do App Installer e arquivos opcionais do Buildroot.
+  `icon.png` (pasta 192x128) do App Installer, `goodluckos-applications-row.patch`
+  (opcional, para o launcher classico) e arquivos opcionais do Buildroot.
 - `.github/`: CI e template de PR com o portao de revisao.
 
 ## Invariantes
@@ -33,7 +36,16 @@ quem for mexer no codigo; o passo a passo do usuario esta no `README.md`.
   restaura o terminal. No evdev, o botao fisico A chega como `BTN_B` no goodluckOS.
 - Instalador classico e POSIX `sh` (testado com `sh`, `dash` e BusyBox); o comando
   do App Installer `./glosfiles` roda com a pasta do app como diretorio atual e
-  `TERMINAL=1`.
+  `TERMINAL=1`. Ele instala `glosfiles/icon.png` (pasta 192x128, traco #D2D2D2
+  sobre transparente); o launcher corta icones maiores que 192x128.
+- Interface PT/EN no mesmo binario: todo texto visivel passa por `T(pt,en)` em
+  `app.cpp` ou `i18n::tr(lang, pt, en)` em `fsops`/`policy`/`keyboard`/`main`; `Lang::Pt` e o
+  padrao das APIs/testes. O menu Start alterna e salva em `data/language` dentro
+  da pasta do app; `--lang`/`GLOSFILES_LANG` tem prioridade; sem nada, le
+  `LC_ALL`/`LC_MESSAGES`/`LANG` e cai em portugues.
+- Nome selecionado usa letreiro (pausa, rola uma coluna por 120 ms, pausa no fim)
+  apenas quando passa da largura; a linha de ociosidade mostra tipo/tamanho/data
+  quando nao ha mensagem. O loop redesenha animacao a cada ~80 ms so nesse caso.
 
 ## Comandos
 
@@ -44,9 +56,14 @@ quem for mexer no codigo; o passo a passo do usuario esta no `README.md`.
 - `make verify-all`: roda os quatro acima e, se houver QEMU e compilador ARM
   (`ZIG=...` ou no PATH), gera o pacote e roda `make check-app-zip`.
 - `make check-app-zip [QEMU=...] [ZIG=...]`: gera `dist/glosfiles.zip` e o valida
-  pelas regras replicadas, roda o binario sob QEMU se `qemu-arm-static` estiver no
-  PATH/`QEMU` e compila o leitor real do PR #103. Sem QEMU, avisa e valida sem
-  executar o binario ARM.
+  pelas regras replicadas (inclusive `icon.png` exatamente 192x128), roda o
+  binario sob QEMU se `qemu-arm-static` estiver no PATH/`QEMU` e compila o leitor
+  real do PR #103. Sem QEMU, avisa e valida sem executar o binario ARM.
+- A ordem `Applications` logo abaixo de `System` na instalacao classica depende do
+  launcher do goodluckOS: o instalador so escreve na HOME. O build com o PR #103
+  ja coloca `Apps` ali (mas nao a categoria `Applications` da instalacao
+  classica); para a main, aplicar `packaging/goodluckos-applications-row.patch`
+  e recompilar o launcher.
 - Requisitos extras dos pacotes/testes: `zip`, `unzip`, `file`, `zlib1g-dev`,
   `busybox`, `qemu-arm-static`, `shellcheck` e rede para baixar o
   `app-installer.cpp` fixado (ou `--source CAMINHO`).

@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+#include "i18n.hpp"
+
 enum class KeyKind {
     Char,
     Shift,
@@ -28,7 +30,7 @@ enum class KbResult { None, Submit, Cancel };
 // Teclado virtual em grade, com pagina de letras/numeros e de simbolos.
 class VirtualKeyboard {
 public:
-    explicit VirtualKeyboard(std::string initial = "");
+    explicit VirtualKeyboard(std::string initial = "", Lang lang = Lang::Pt);
 
     const std::string& text() const { return text_; }
     size_t caret() const { return caret_; }
@@ -50,6 +52,7 @@ public:
     void caretRight();
 
 private:
+    Lang lang_ = Lang::Pt;
     std::string text_;
     size_t caret_ = 0;
     int page_ = 0;  // 0 = letras/numeros, 1 = simbolos

@@ -3,10 +3,11 @@
 Explorador de arquivos em modo texto, controlado pelo gamepad, para o **R36S com goodluckOS**.
 Escrito em C++17, sem ncurses/SDL, com leitura direta de `/dev/input/event*`. O binário armhf é
 estático: **a instalação é só copiar o binário e adicionar um atalho no menu, sem rebuildar o
-goodluckOS**.
+goodluckOS**. A interface tem **português e inglês no mesmo binário**; não há duas versões do app
+para baixar nem segunda cópia do executável.
 
 - Repositório: <https://github.com/Walrusbane524/glosfiles>
-- Versão atual: **1.1.0**
+- Versão atual: **1.2.0**
 - Revisão de código e riscos conhecidos: [REVISAO.md](REVISAO.md)
 - Guia para quem mexe no código (invariantes, comandos e portão de revisão):
   [AGENTS.md](AGENTS.md)
@@ -25,13 +26,14 @@ do launcher.
 3. Selecione `glosfiles.zip` na aba de zips e confirme com **A** (o diálogo pede confirmação).
    O instalador confere o pacote inteiro (CRC de cada arquivo, nomes, espaço livre), extrai para
    `HOME/apps/glosfiles` e apaga o zip.
-4. Volte ao launcher: o app aparece na linha **Apps** como **Explorador de Arquivos**, com o
-   ícone do goodluckOS. Para abrir, pressione **A**.
+4. Volte ao launcher: o app aparece na linha **Apps** (logo abaixo de System) como
+   **Explorador de Arquivos**, com o ícone de pasta 192x128. Para abrir, pressione **A**.
 5. Para fechar: menu **Start > Sair**, ou **START + SELECT** (fecha qualquer app pelo `appctl`;
    o glosfiles trata o `SIGTERM` restaurando o terminal).
 
 Atualizar: copie o zip novo para `HOME/apps` e instale de novo; o instalador troca a pasta do app
-(um `data/`, se existisse, seria preservado; o glosfiles não guarda dados). Desinstalar: no App
+e preserva um `data/` existente, que é onde o glosfiles guarda o idioma escolhido
+(`data/language`). A desinstalação remove a pasta inteira do app. Desinstalar: no App
 Installer, na aba de apps instalados, escolha **Explorador de Arquivos**. Se você já usa a
 instalação clássica em `/home/player/glosfiles`, desinstale-a antes com
 `sh instalar-no-console.sh --uninstall` para não ficar com duas entradas no launcher.
@@ -46,11 +48,11 @@ NAME=Explorador de Arquivos
 DESCRIPTION=Navegue e gerencie arquivos com o gamepad
 COMMAND=./glosfiles
 ICON=icon.png
-VERSION=1.1.0
+VERSION=1.2.0
 TERMINAL=1
 ```
 
-O zip contém 3 arquivos (`app.puppy`, `icon.png` de 64x64 e o binário ARM estático). Ele foi
+O zip contém 3 arquivos (`app.puppy`, `icon.png` de 192x128 e o binário ARM estático). Ele foi
 validado com as mesmas regras do leitor de zip do `app-installer.cpp` do PR #103 (sem zip64,
 senha, links ou caminhos fora da pasta; CRC de cada arquivo; ícone PNG), e o comando do
 `app.puppy` foi executado a partir da pasta extraída, em emulação ARM. A âncora de versão do
@@ -96,7 +98,9 @@ Funciona mesmo quando o USB/OTG do console não conecta ao PC. A partição HOME
      `HOME\glosfiles\glosfiles` (o arquivo `glosfiles` dentro da pasta `glosfiles`).
    - Se `HOME\apps.puppy` existir, faça uma cópia de segurança dele e acrescente no final o
      conteúdo de `glosfiles-r36s\apps.puppy.entry`. Salve mantendo o nome `apps.puppy` (sem
-     `.txt`). O Bloco de Notas pode converter as quebras de linha para CRLF; o Puppy aceita.
+     `.txt`) e **sem BOM** (no Bloco de Notas, escolha codificação UTF-8 sem BOM; “UTF-8 com
+     BOM” faz o Puppy ignorar a primeira entrada). O Bloco de Notas pode converter as quebras de
+     linha para CRLF; o Puppy aceita, e o instalador clássico remove o BOM ao migrar o bloco.
    - Se `apps.puppy` não existir, copie `glosfiles-r36s\apps.puppy.entry` para a raiz da
      unidade HOME e renomeie a cópia para `apps.puppy`. Assim o arquivo fica sem BOM.
    - Não substitua as entradas que já existem no menu; só acrescente o bloco novo.
@@ -157,8 +161,13 @@ Enquanto a rede USB está ativa, o MTP fica desligado. `usb-mode.sh mtp` volta a
   `--sd` apontando para a partição HOME montada). O binário é trocado de forma atômica e o
   bloco do app em `apps.puppy` é atualizado sem duplicar a entrada.
 - **Desinstalar:** rode `sh instalar-no-console.sh --uninstall` dentro da pasta extraída
-  (ou `--uninstall --sd /media/$USER/HOME` pelo cartão). Isso remove o binário e somente o
-  bloco do Explorador de Arquivos; os demais apps são preservados.
+  (ou `--uninstall --sd /media/$USER/HOME` pelo cartão). Isso remove o binário, o ícone, o
+  idioma salvo e somente o bloco do Explorador de Arquivos; os demais apps são preservados.
+
+O instalador clássico também copia `icon.png` (pasta branca em traço fino sobre transparente,
+192x128) e aponta `ICON=/home/player/glosfiles/icon.png` no `apps.puppy`. O launcher desenha
+ícones de até 192x128 no tamanho original; o ícone quadrado antigo do logo do goodluckOS era
+maior e acabava cortado em cima e embaixo.
 
 ## Controles
 
@@ -180,7 +189,38 @@ use `--swap-ab` no comando do atalho ou `GLOSFILES_SWAP_AB=1`.
 ### Menu Start
 
 Copiar para o outro painel, mover para o outro painel, renomear, nova pasta, apagar, mostrar
-ocultos, locais, ajuda e sair.
+ocultos, locais, **idioma / language**, ajuda e sair.
+
+### Idioma (português e inglês)
+
+- Um único binário contém as duas interfaces (cerca de alguns KB de texto a mais, em vez de um
+  segundo executável estático de ~640 KB e outra entrada no launcher).
+- No menu **Start**, o item **Idioma / Language** alterna entre português e inglês na hora; a
+  escolha fica salva em `data/language` dentro da pasta do app (no clássico,
+  `/home/player/glosfiles/data/language`; o instalador preserva esse arquivo na atualização).
+- Também dá para fixar por linha de comando: `--lang pt`, `--lang en` ou `GLOSFILES_LANG=en`.
+  Sem opção salva, o app lê `LC_ALL`/`LC_MESSAGES`/`LANG` (prefixo `en` ou `pt`) e, se não
+  reconhecer, começa em português. Uma opção explícita na linha de comando tem prioridade sobre
+  o arquivo salvo; `--help` também respeita `--lang`.
+- Mensagens de erro do sistema de arquivos, teclado virtual, confirmações, ajuda e metadados
+  são traduzidos junto com o restante da tela.
+
+### Ordem dos grupos no launcher
+
+O grupo **Applications** da instalação clássica aparece no fim da lista porque o launcher do
+goodluckOS monta as categorias na ordem do `apps.puppy` do sistema e só aceita acréscimos no
+`apps.puppy` da HOME; o glosfiles não tem permissão para reordenar o menu do sistema. No build
+com o **App Installer do PR #103**, a linha **Apps** já é colocada logo abaixo de **System**
+pelo próprio launcher; a categoria **Applications** da instalação clássica continua no fim
+nesse build (lá a condição do launcher só reconhece o nome `Apps`; use a instalação pelo App
+Installer se quiser a linha já ordenada).
+
+Para a instalação clássica na `main` do goodluckOS, o repositório inclui o patch
+[`packaging/goodluckos-applications-row.patch`](packaging/goodluckos-applications-row.patch):
+aplique-o no clone do goodluckOS (`git apply`) e recompile o rootfs/launcher. Ele move a linha
+`Applications` (ou `Apps`) para logo depois de `System` no `puppy.cpp`; o patch foi conferido
+com `git apply --check` contra a `main` do goodluckOS (não se aplica ao PR #103, que já tem a
+rotação para `Apps`), mas o launcher recompilado não foi executado neste ambiente.
 
 ### Teclado virtual
 
@@ -193,6 +233,13 @@ ocultos, locais, ajuda e sair.
 
 - Dois painéis (A e B) com nome, tipo (`D` pasta, `F` arquivo, `L` link, `?` outro), tamanho, data
   e espaço livre do volume ativo.
+- **Nome selecionado completo:** a linha `Selecionado:` mostra o nome inteiro; quando não cabe
+  nos 80 caracteres, o texto rola como um letreiro (pausa no início, uma coluna a cada 120 ms,
+  pausa no fim e recomeça) sem roubar linhas da lista. Se o nome cabe, fica parado.
+- **Linha de ociosidade:** quando não há mensagem recente, a linha acima das dicas mostra tipo,
+  tamanho e data de modificação do item selecionado (ou avisa que a pasta está vazia). A
+  mensagem verde/vermelha de uma ação aparece no mesmo lugar e, ao mexer a seleção, os dados do
+  item voltam.
 - Operações de copiar, mover, apagar (com confirmação), renomear e criar pasta.
 - Atalhos para Home, ROMs, Saves e Estados do RetroArch, cartão TF-2 (quando montado) e raiz do
   sistema (somente leitura).
@@ -288,12 +335,12 @@ build futuro do goodluckOS. Os arquivos estão em `packaging/rootfs/package/glos
 ## Estrutura
 
 ```text
-src/            codigo C++17 (app, canvas, fsops, policy, keyboard, input, pathutil, main)
+src/            codigo C++17 (app, canvas, fsops, policy, keyboard, input, pathutil, i18n, main)
 tests/          tests.cpp, pty_test.py, install_test.sh, check_version.py,
                 app_zip_test.py e app_installer_real_test.py
-scripts/        build-armhf.sh e package.sh
+scripts/        build-armhf.sh, package.sh e make_icon.py (gera o icone)
 packaging/      instalador clássico, apps.puppy.entry, LEIA-ME, app.puppy + icon.png do
-                App Installer e arquivos opcionais do Buildroot
+                App Installer, patch de ordem do launcher e arquivos opcionais do Buildroot
 .github/        workflow de CI e template de pull request com o portão de revisão
 AGENTS.md       guia curto: invariantes, comandos, ancora do App Installer e portão de revisão
 REVISAO.md      achados da revisao, correcoes e riscos residuais
@@ -331,6 +378,14 @@ REVISAO.md      achados da revisao, correcoes e riscos residuais
 
 ## Registro
 
+- **1.2.0 (2026-12-22):** feedback do uso real no R36S. Nome selecionado rola como letreiro
+  quando não cabe (sem perder linhas da lista); linha de ociosidade mostra tipo, tamanho e data
+  do item; interface em português e inglês no mesmo binário, com troca no menu Start, `--lang`,
+  `GLOSFILES_LANG` e persistência em `data/language`; ícone de pasta 192x128 no estilo dos
+  ícones do goodluckOS (o logo quadrado era cortado pelo launcher), usado tanto no pacote
+  clássico quanto no App Installer; patch opcional para o launcher colocar Applications abaixo
+  de System na instalação clássica. Testes novos para letreiro, linha de ociosidade, erros em
+  inglês, troca de idioma/persistência, ícone e desinstalação.
 - **1.1.0 (2026-12-22):** pacote `glosfiles.zip` no formato do App Installer do goodluckOS
   (PR #103, branch `appInstaller`): `app.puppy` com `TERMINAL=1` e `COMMAND=./glosfiles`, ícone
   `glos-logo-sm.png` do goodluckOS, binário estático. `scripts/package.sh` gera os dois pacotes

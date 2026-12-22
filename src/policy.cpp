@@ -48,18 +48,23 @@ Policy::Policy(std::vector<std::string> roots,
     std::sort(rules_.begin(), rules_.end(), [](const Rule& a, const Rule& b) {
         return a.lexical.size() > b.lexical.size();
     });
+}
+
+std::string Policy::rootsSummary(Lang lang) const {
+    std::string out;
     for (size_t i = 0; i < rules_.size(); ++i) {
-        if (i) rootsSummary_ += " e ";
-        rootsSummary_ += rules_[i].lexical;
+        if (i) out += i18n::tr(lang, " e ", " and ");
+        out += rules_[i].lexical;
     }
-    if (rootsSummary_.empty()) rootsSummary_ = "(nenhuma)";
+    if (out.empty()) out = i18n::tr(lang, "(nenhuma)", "(none)");
+    return out;
 }
 
 bool Policy::isMounted(const std::string& mountPoint) const {
     return mounted_ ? mounted_(mountPoint) : true;
 }
 
-bool Policy::isWritable(const std::string& absPath, std::string& reason) const {
+bool Policy::isWritable(const std::string& absPath, std::string& reason, Lang lang) const {
     std::string norm = pathutil::normalizeAbsolute(absPath, "/");
     const Rule* match = nullptr;
     for (const auto& rule : rules_) {
@@ -69,22 +74,27 @@ bool Policy::isWritable(const std::string& absPath, std::string& reason) const {
         }
     }
     if (!match) {
-        reason = "Somente leitura: fora de " + rootsSummary_ + ".";
+        reason = std::string(i18n::tr(lang, "Somente leitura: fora de ",
+                                     "Read-only: outside ")) +
+                 rootsSummary(lang) + ".";
         return false;
     }
     if (match->requireMount && !isMounted(match->lexical)) {
-        reason = "Cartao TF-2 nao esta montado.";
+        reason = i18n::tr(lang, "Cartao TF-2 nao esta montado.",
+                          "TF-2 card is not mounted.");
         return false;
     }
     std::string parent = pathutil::parent(norm);
     std::string realParent = resolveDir(parent);
     if (realParent.empty()) {
-        reason = "Pasta de destino nao encontrada.";
+        reason = i18n::tr(lang, "Pasta de destino nao encontrada.",
+                          "Destination folder not found.");
         return false;
     }
     std::string realRoot = canonicalOrLexical(match->lexical);
     if (!pathutil::isUnder(realParent, realRoot)) {
-        reason = "Somente leitura: caminho fora da area permitida.";
+        reason = i18n::tr(lang, "Somente leitura: caminho fora da area permitida.",
+                          "Read-only: path outside the allowed area.");
         return false;
     }
     return true;

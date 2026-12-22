@@ -28,7 +28,8 @@ bool isCont(unsigned char c) { return (c & 0xC0) == 0x80; }
 
 }  // namespace
 
-VirtualKeyboard::VirtualKeyboard(std::string initial) : text_(std::move(initial)) {
+VirtualKeyboard::VirtualKeyboard(std::string initial, Lang lang)
+    : lang_(lang), text_(std::move(initial)) {
     caret_ = text_.size();
     rebuild();
 }
@@ -57,16 +58,16 @@ void VirtualKeyboard::rebuild() {
     std::vector<VKey> specials;
     specials.push_back(makeSpecial("SHIFT", KeyKind::Shift));
     specials.push_back(makeSpecial(page_ == 0 ? "123" : "ABC", KeyKind::Symbols));
-    specials.push_back(makeSpecial("ESPACO", KeyKind::Space));
-    specials.push_back(makeSpecial("APAGAR", KeyKind::Backspace));
+    specials.push_back(makeSpecial(i18n::tr(lang_, "ESPACO", "SPACE"), KeyKind::Space));
+    specials.push_back(makeSpecial(i18n::tr(lang_, "APAGAR", "DELETE"), KeyKind::Backspace));
     rows_.push_back(std::move(specials));
 
     std::vector<VKey> actions;
     actions.push_back(makeSpecial("<", KeyKind::CursorLeft));
     actions.push_back(makeSpecial(">", KeyKind::CursorRight));
-    actions.push_back(makeSpecial("LIMPAR", KeyKind::Clear));
+    actions.push_back(makeSpecial(i18n::tr(lang_, "LIMPAR", "CLEAR"), KeyKind::Clear));
     actions.push_back(makeSpecial("OK", KeyKind::Ok));
-    actions.push_back(makeSpecial("CANCELAR", KeyKind::Cancel));
+    actions.push_back(makeSpecial(i18n::tr(lang_, "CANCELAR", "CANCEL"), KeyKind::Cancel));
     rows_.push_back(std::move(actions));
 
     clampSelection();
