@@ -119,4 +119,49 @@ if sh "$STAGE/instalar-no-console.sh" --home "$HOME2" --opcao-invalida > "$TMP/o
 fi
 [ "$(count_name "$HOME2/apps.puppy")" = "1" ] || fail "opcao invalida alterou o menu"
 
-echo "PASS install: instalacao, atualizacao, hash, desinstalacao e migracao"
+# 9. --sd instala no cartao montado no PC e grava o caminho do console no atalho.
+HOME4="$TMP/cartao-home"
+mkdir -p "$HOME4/roms"
+cat > "$HOME4/apps.puppy" <<'EOF'
+[ENTRY]
+CATEGORY=Games
+NAME=Outro Jogo
+COMMAND=jogo
+EOF
+sh "$STAGE/instalar-no-console.sh" --sd "$HOME4" > "$TMP/out10.log"
+cmp -s "$STAGE/glosfiles/glosfiles" "$HOME4/glosfiles/glosfiles" || fail "--sd nao copiou o binario"
+[ "$(count_name "$HOME4/apps.puppy")" = "1" ] || fail "--sd nao adicionou a entrada"
+grep -q '^COMMAND=/home/player/glosfiles/glosfiles$' "$HOME4/apps.puppy" || fail "--sd gravou caminho do PC no atalho"
+grep -q "$HOME4" "$HOME4/apps.puppy" && fail "--sd vazou o caminho montado para apps.puppy"
+grep -q '^NAME=Outro Jogo$' "$HOME4/apps.puppy" || fail "--sd removeu outro jogo"
+grep -q '^TERMINAL=1$' "$HOME4/apps.puppy" || fail "--sd nao gravou TERMINAL=1"
+# Rodar de novo pelo cartao nao duplica nem cria backup extra.
+before="$(count_backups "$HOME4")"
+sh "$STAGE/instalar-no-console.sh" --sd "$HOME4" > "$TMP/out11.log"
+[ "$(count_name "$HOME4/apps.puppy")" = "1" ] || fail "--sd repetido duplicou a entrada"
+[ "$(count_backups "$HOME4")" = "$before" ] || fail "--sd repetido criou backup"
+[ "$(count_backups "$HOME4")" = "1" ] || fail "--sd deveria criar um backup do menu"
+
+# 10. --sd recusa pasta que nao parece a particao HOME.
+HOME5="$TMP/cartao-errado"
+mkdir -p "$HOME5/boot"
+if sh "$STAGE/instalar-no-console.sh" --sd "$HOME5" > "$TMP/out12.log" 2>&1; then
+    fail "--sd aceitou pasta sem apps.puppy nem roms"
+fi
+[ ! -e "$HOME5/glosfiles/glosfiles" ] || fail "--sd copiou binario para pasta errada"
+[ ! -e "$HOME5/apps.puppy" ] || fail "--sd criou menu em pasta errada"
+
+# 11. Desinstalar pelo cartao remove so o nosso bloco e o binario.
+sh "$STAGE/instalar-no-console.sh" --uninstall --sd "$HOME4" > "$TMP/out13.log"
+[ ! -e "$HOME4/glosfiles/glosfiles" ] || fail "--sd --uninstall nao removeu o binario"
+[ "$(count_name "$HOME4/apps.puppy")" = "0" ] || fail "--sd --uninstall deixou a entrada"
+grep -q '^NAME=Outro Jogo$' "$HOME4/apps.puppy" || fail "--sd --uninstall removeu outro jogo"
+
+# 12. --sd e --home juntos sao recusados sem alterar nada.
+if sh "$STAGE/instalar-no-console.sh" --sd "$HOME4" --home "$HOME2" > "$TMP/out14.log" 2>&1; then
+    fail "instalador aceitou --sd e --home juntos"
+fi
+[ ! -e "$HOME4/glosfiles/glosfiles" ] || fail "opcoes conflitantes alteraram o cartao"
+[ "$(count_name "$HOME2/apps.puppy")" = "1" ] || fail "opcoes conflitantes alteraram a pasta de teste"
+
+echo "PASS install: instalacao, atualizacao, hash, desinstalacao, migracao e cartao SD"

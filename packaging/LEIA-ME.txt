@@ -1,4 +1,4 @@
-Explorador de Arquivos para goodluckOS (R36S) - versao 1.0.1
+Explorador de Arquivos para goodluckOS (R36S) - versao 1.0.2
 =============================================================
 
 Conteudo deste pacote:
@@ -12,7 +12,26 @@ Conteudo deste pacote:
 NAO precisa rebuildar o goodluckOS. O instalador so grava em
 /home/player/glosfiles/ e adiciona um bloco em /home/player/apps.puppy.
 
-Instalacao rapida:
+Instalacao SEM OTG pelo leitor de cartao SD (TF-1):
+  1. Desligue o console e remova o cartao TF-1 (o do sistema; o TF-2 e so jogos).
+  2. No PC, abra a particao com rotulo HOME (no console ela e /home/player).
+  3. Baixe glosfiles-r36s.zip na pagina de Releases e extraia.
+  4. Linux ou macOS:
+       sh glosfiles-r36s/instalar-no-console.sh --sd /media/$USER/HOME
+     (no macOS o caminho costuma ser /Volumes/HOME). O script confere o
+     SHA-256, copia o binario e atualiza apps.puppy com o caminho
+     /home/player/glosfiles/glosfiles.
+     Windows (manual):
+       - Copie a pasta glosfiles-r36s\glosfiles para a raiz de HOME, ficando
+         HOME\glosfiles\glosfiles.
+       - Se HOME\apps.puppy existir, faca uma copia de seguranca e acrescente
+         no final o conteudo de glosfiles-r36s\apps.puppy.entry; salve como
+         apps.puppy (sem .txt). Se nao existir, copie apps.puppy.entry para a
+         raiz de HOME e renomeie a copia para apps.puppy.
+  5. Ejeite o cartao, recoloque no console e ligue. Abra o menu do Puppy de
+     novo; o app aparece em Applications > Explorador de Arquivos.
+
+Instalacao com OTG (MTP/SSH) ou baixando no proprio console:
   1. Copie o zip para /home/player/ (MTP ou scp) ou baixe no proprio console:
        wget -O glosfiles-r36s.zip https://github.com/Walrusbane524/glosfiles/releases/latest/download/glosfiles-r36s.zip
   2. Descompacte e rode o instalador:
@@ -23,10 +42,13 @@ Instalacao rapida:
      Applications como "Explorador de Arquivos".
 
 Atualizar: rode o instalador de novo com o pacote novo. Ele troca o binario
-e atualiza o atalho sem duplicar a entrada.
+e atualiza o atalho sem duplicar a entrada. Pelo cartao no PC, use --sd.
 Desinstalar: sh instalar-no-console.sh --uninstall
+             (ou --uninstall --sd /media/$USER/HOME pelo cartao)
 
 Observacoes:
+  - Se o repositorio estiver privado, o wget sem login nao funciona; baixe o zip
+    pelo navegador logado no GitHub e use o metodo do cartao SD (TF-1).
   - O instalador pode ser rodado como player ou root (via SSH). Como root,
     ele devolve os arquivos ao usuario player.
   - Em FAT32, chmod/chown podem ser ignorados; as permissoes vem da montagem.

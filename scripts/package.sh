@@ -35,7 +35,8 @@ cp packaging/rootfs/package/glosfiles/glosfiles.mk \
    "$STAGE/fonte/packaging/rootfs/package/glosfiles/"
 
 ( cd dist && zip -qr "$(basename "$ZIP")" "$(basename "$STAGE")" )
-sha256sum "$ZIP" > "$ZIP.sha256"
+# Nome relativo a dist/, para o arquivo funcionar com `sha256sum -c` depois do download.
+( cd dist && sha256sum "$(basename "$ZIP")" > "$(basename "$ZIP").sha256" )
 echo "Pacote: $ZIP"
 unzip -l "$ZIP" | tail -n 8
 sha256sum "$ZIP" "$BIN"

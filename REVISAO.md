@@ -1,4 +1,4 @@
-# Revisão do glosfiles 1.0.1
+# Revisão do glosfiles 1.0.2
 
 Revisão feita em 2026-12-22 sobre o código inicial 1.0.0, confrontando-o com a especificação
 do explorador de arquivos e com o funcionamento real do goodluckOS (Puppy, `appctl`, HOME em
@@ -26,6 +26,7 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
 | Média | `statVolume` multiplicava por `f_frsize` mesmo quando era zero; `treeSize` ignorava o parâmetro `maxDepth`. | Usa `f_bsize` como fallback e respeita `maxDepth`. | Testes existentes de volume e tamanho continuam passando. |
 | Baixa | Testes fixavam `/tmp/opencode`, quebrando em CI e em outras máquinas. | Usam `TMPDIR`/`/tmp` e `tempfile.mkdtemp`. | `make check` funciona fora de `/tmp/opencode`; CI adicionado. |
 | Baixa | README não explicava que o USB vem em MTP nem como ativar SSH; o fluxo de instalação estava espalhado. | README e LEIA-ME agora têm instalação direta pelo GitHub, por zip/MTP, manual, SSH, atualização e desinstalação. | Revisão de `README.md` e `packaging/LEIA-ME.txt`. |
+| Baixa | Instalação previa apenas MTP, SSH ou rede, o que falha em consoles cuja porta OTG não conecta. | Adicionado `--sd DIR` ao instalador para gravar direto na partição HOME montada no PC, mantendo `COMMAND=/home/player/glosfiles/glosfiles`; recusa pasta que não pareça HOME; aceita `shasum`/`openssl` se faltar `sha256sum`. README e LEIA-ME trazem o método pelo leitor do cartão TF-1, inclusive passo a passo manual no Windows. | `tests/install_test.sh`: novos casos 9 a 12 (instalação, repetição idempotente, desinstalação, pasta errada e opções conflitantes) passam com `sh`, `dash` e BusyBox `sh`. Não testado em cartão físico nem no Windows real. |
 | Baixa | Instalador reconhecia qualquer bloco com o mesmo `NAME`, mesmo com comando errado. | O bloco próprio é identificado por marcadores e também migra um bloco antigo pelo `NAME`, sem duplicar. | Teste de migração e desinstalação. |
 
 ## Requisitos da especificação conferidos
@@ -65,7 +66,7 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   (binário nativo) e teste do instalador com `dash`.
 - O mesmo teste do instalador passou com BusyBox `sh` e utilitários BusyBox.
 - Testes unitários e de pseudo-terminal passaram com **AddressSanitizer + UndefinedBehaviorSanitizer**.
-- Binário ARM 1.0.1 gerado com Zig 0.17.1; teste de pseudo-terminal passou sob `qemu-arm-static`.
+- Binário ARM 1.0.2 gerado com Zig 0.17.1; teste de pseudo-terminal passou sob `qemu-arm-static`.
 - `readelf`: ELF32 ARM, EABI5 hard-float, `cortex-a7`, VFPv4, estático, sem interpretador.
 - Hashes dos artefatos publicados em `dist/glosfiles-r36s.zip.sha256`, `dist/glosfiles-armhf` e na
   release do GitHub.

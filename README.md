@@ -6,7 +6,7 @@ estático: **a instalação é só copiar o binário e adicionar um atalho no me
 goodluckOS**.
 
 - Repositório: <https://github.com/Walrusbane524/glosfiles>
-- Versão atual: **1.0.1**
+- Versão atual: **1.0.2**
 - Revisão de código e riscos conhecidos: [REVISAO.md](REVISAO.md)
 
 ## Instalação sem rebuildar o sistema
@@ -16,21 +16,45 @@ O pacote pronto está em [Releases](https://github.com/Walrusbane524/glosfiles/r
 O instalador não compila nada e não altera o rootfs do sistema; ele só grava em
 `/home/player/glosfiles/` e no arquivo de menu `/home/player/apps.puppy`.
 
-### Opção A: pelo próprio console, baixando do GitHub
+### Opção A: pelo leitor de cartão SD (não precisa de OTG)
 
-Com o R36S conectado à internet (rede Wi-Fi ou USB Network), rode como root no SSH:
+Funciona mesmo quando o USB/OTG do console não conecta ao PC. A partição HOME do goodluckOS
+é FAT32 e fica no **cartão TF-1** (o cartão do sistema); no console ela aparece como
+`/home/player`.
 
-```sh
-cd /home/player
-wget -O glosfiles-r36s.zip https://github.com/Walrusbane524/glosfiles/releases/latest/download/glosfiles-r36s.zip
-unzip -oq glosfiles-r36s.zip -d glosfiles-install
-sh glosfiles-install/glosfiles-r36s/instalar-no-console.sh
-```
+1. Desligue o console e remova o cartão TF-1. O slot TF-2 é só para jogos e não serve para
+   esta etapa.
+2. Coloque o cartão num leitor de microSD no PC e abra a partição com rótulo **HOME**. No
+   Windows ela aparece como uma unidade comum (por exemplo `E:`); não é a partição de boot.
+3. Baixe `glosfiles-r36s.zip` na página de Releases e extraia no PC.
+4. Instale em uma das duas formas:
 
-O instalador confere o SHA-256 do binário antes de copiar. Depois, abra o menu do Puppy de novo
-(ou reinicie o console) e entre em **Applications > Explorador de Arquivos**.
+   **Linux ou macOS (script):**
 
-### Opção B: copiando o zip para o console
+   ```sh
+   # Linux: a pasta da partição HOME costuma ser /media/$USER/HOME
+   # macOS: /Volumes/HOME
+   sh glosfiles-r36s/instalar-no-console.sh --sd /media/$USER/HOME
+   ```
+
+   O `--sd` copia o binário para `HOME/glosfiles/glosfiles` e atualiza `HOME/apps.puppy`
+   gravando o caminho do console, `COMMAND=/home/player/glosfiles/glosfiles`. Ele confere o
+   SHA-256, cria backup do menu e recusa uma pasta que não pareça a partição HOME.
+
+   **Windows (cópia manual):**
+
+   - Copie a pasta `glosfiles-r36s\glosfiles` para a raiz da unidade HOME, ficando
+     `HOME\glosfiles\glosfiles` (o arquivo `glosfiles` dentro da pasta `glosfiles`).
+   - Se `HOME\apps.puppy` existir, faça uma cópia de segurança dele e acrescente no final o
+     conteúdo de `glosfiles-r36s\apps.puppy.entry`. Salve mantendo o nome `apps.puppy` (sem
+     `.txt`). O Bloco de Notas pode converter as quebras de linha para CRLF; o Puppy aceita.
+   - Se `apps.puppy` não existir, copie `glosfiles-r36s\apps.puppy.entry` para a raiz da
+     unidade HOME e renomeie a cópia para `apps.puppy`. Assim o arquivo fica sem BOM.
+   - Não substitua as entradas que já existem no menu; só acrescente o bloco novo.
+5. Ejete o cartão com segurança, recoloque no console e ligue. Abra o menu do Puppy de novo
+   e entre em **Applications > Explorador de Arquivos**.
+
+### Opção B: por MTP ou SSH (quando o OTG funciona)
 
 1. Baixe `glosfiles-r36s.zip` na página de Releases.
 2. Copie o zip para `/home/player/` por MTP (em `GA36MB -> HOME`) ou por `scp`.
@@ -42,15 +66,24 @@ O instalador confere o SHA-256 do binário antes de copiar. Depois, abra o menu 
    sh glosfiles-install/glosfiles-r36s/instalar-no-console.sh
    ```
 
-Se preferir, descompacte no PC e copie a pasta `glosfiles-r36s` para a raiz da partição HOME
-(que aparece como `/home/player` no console). Também funciona direto no cartão SD.
+### Opção C: baixando direto no console
 
-### Opção C: instalação manual
+Com o R36S conectado à internet (Wi-Fi ou USB Network), rode como root no SSH:
 
-1. Copie `glosfiles/glosfiles` do zip para `/home/player/glosfiles/glosfiles`.
-2. Dê permissão de execução (`chmod 755`).
-3. Acrescente o bloco de `apps.puppy.entry` ao final de `/home/player/apps.puppy`, trocando
-   `COMMAND` por `/home/player/glosfiles/glosfiles` se necessário.
+```sh
+cd /home/player
+wget -O glosfiles-r36s.zip https://github.com/Walrusbane524/glosfiles/releases/latest/download/glosfiles-r36s.zip
+unzip -oq glosfiles-r36s.zip -d glosfiles-install
+sh glosfiles-install/glosfiles-r36s/instalar-no-console.sh
+```
+
+Depois de qualquer uma das opções, abra o menu do Puppy de novo (ou reinicie o console) e
+entre em **Applications > Explorador de Arquivos**. O instalador confere o SHA-256 do
+binário antes de copiar.
+
+> Enquanto o repositório estiver privado, o download sem login (como o `wget` da Opção C)
+> não funciona. Baixe o zip pela página de Releases no navegador autenticado e use a Opção A
+> ou B.
 
 O campo `TERMINAL=1` faz o Puppy entregar o `/dev/tty1` ao app pelo `appctl`, como nos outros
 apps de terminal do goodluckOS.
@@ -71,10 +104,12 @@ Enquanto a rede USB está ativa, o MTP fica desligado. `usb-mode.sh mtp` volta a
 
 ### Atualizar e desinstalar
 
-- **Atualizar:** baixe o zip novo e rode o instalador de novo. O binário é trocado de forma
-  atômica e o bloco do app em `apps.puppy` é atualizado sem duplicar a entrada.
-- **Desinstalar:** rode `sh instalar-no-console.sh --uninstall` dentro da pasta extraída. Isso
-  remove o binário e somente o bloco do Explorador de Arquivos; os demais apps são preservados.
+- **Atualizar:** baixe o zip novo e rode o instalador de novo (no console, ou no PC com
+  `--sd` apontando para a partição HOME montada). O binário é trocado de forma atômica e o
+  bloco do app em `apps.puppy` é atualizado sem duplicar a entrada.
+- **Desinstalar:** rode `sh instalar-no-console.sh --uninstall` dentro da pasta extraída
+  (ou `--uninstall --sd /media/$USER/HOME` pelo cartão). Isso remove o binário e somente o
+  bloco do Explorador de Arquivos; os demais apps são preservados.
 
 ## Controles
 
@@ -206,6 +241,10 @@ REVISAO.md      achados da revisao, correcoes e riscos residuais
 
 ## Registro
 
+- **1.0.2 (2026-12-22):** instalação sem OTG pelo leitor de cartão SD na partição HOME
+  (TF-1), com `--sd` no instalador e instruções para Windows, Linux e macOS; instalador
+  aceita `shasum`/`openssl` quando não há `sha256sum`. Testes do instalador cobrem o modo
+  cartão e a recusa de pasta errada.
 - **1.0.1 (2026-12-22):** revisão de código; correções de segurança e confiabilidade em
   `fsops`, política de escrita, TF-2, renomeação, teclado virtual e terminal; instalador atômico
   com SHA-256, atualização idempotente e desinstalação; testes portáveis e CI. Ver

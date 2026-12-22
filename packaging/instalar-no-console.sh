@@ -3,6 +3,8 @@
 # Nao precisa de root, compilador nem rebuild do sistema operacional.
 # Uso normal (dentro do console):
 #   sh instalar-no-console.sh
+# Direto na particao HOME montada no PC (sem OTG), sem tocar em /home/player do PC:
+#   sh instalar-no-console.sh --sd /media/$USER/HOME
 # Teste em outra pasta (sem tocar em /home/player):
 #   sh instalar-no-console.sh --home /caminho/de/teste
 # Remover:
@@ -13,18 +15,24 @@ APP_NAME="Explorador de Arquivos"
 MARK_BEGIN="# glosfiles: inicio"
 MARK_END="# glosfiles: fim"
 HOME_DIR="/home/player"
+TARGET_HOME="/home/player"
 ACTION="install"
+HOME_OPTION=""
 TMP_BIN=""
 TMP_APPS=""
 TMP_TRIM=""
 
 usage() {
     cat <<'EOF'
-Uso: sh instalar-no-console.sh [--uninstall] [--home DIR]
+Uso: sh instalar-no-console.sh [--uninstall] [--sd DIR | --home DIR]
 
 Sem opcoes, instala em /home/player e adiciona o atalho em
 /home/player/apps.puppy. O script pode ser rodado novamente para atualizar.
 
+  --sd DIR      instala no cartao TF-1 montado no PC (pasta da particao HOME,
+                por exemplo /media/$USER/HOME). O atalho aponta para
+                /home/player, como dentro do console; nao precisa de OTG.
+                Use tambem com --uninstall.
   --uninstall   remove o binario e o atalho do Explorador de Arquivos
   --home DIR    usa outra pasta no lugar de /home/player (para testes)
   --help        mostra esta ajuda
@@ -51,11 +59,32 @@ while [ "$#" -gt 0 ]; do
             ;;
         --home)
             [ "$#" -ge 2 ] || die "falta o diretorio depois de --home."
+            [ -z "$HOME_OPTION" ] || die "use apenas uma opcao de pasta (--sd ou --home)."
+            HOME_OPTION="home"
             HOME_DIR="$2"
+            TARGET_HOME=""
             shift 2
             ;;
         --home=*)
+            [ -z "$HOME_OPTION" ] || die "use apenas uma opcao de pasta (--sd ou --home)."
+            HOME_OPTION="home"
             HOME_DIR="${1#--home=}"
+            TARGET_HOME=""
+            shift
+            ;;
+        --sd)
+            [ "$#" -ge 2 ] || die "falta o diretorio depois de --sd."
+            [ -z "$HOME_OPTION" ] || die "use apenas uma opcao de pasta (--sd ou --home)."
+            HOME_OPTION="sd"
+            HOME_DIR="$2"
+            TARGET_HOME="/home/player"
+            shift 2
+            ;;
+        --sd=*)
+            [ -z "$HOME_OPTION" ] || die "use apenas uma opcao de pasta (--sd ou --home)."
+            HOME_OPTION="sd"
+            HOME_DIR="${1#--sd=}"
+            TARGET_HOME="/home/player"
             shift
             ;;
         --help|-h)
@@ -78,11 +107,31 @@ case "$HOME_DIR" in
     *) HOME_DIR="$(pwd)/$HOME_DIR" ;;
 esac
 BASE_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+[ -n "$TARGET_HOME" ] || TARGET_HOME="$HOME_DIR"
 DEST_DIR="$HOME_DIR/glosfiles"
 DEST_BIN="$DEST_DIR/glosfiles"
 APPS_FILE="$HOME_DIR/apps.puppy"
 
 [ -d "$HOME_DIR" ] || die "$HOME_DIR nao existe. Rode este script dentro do goodluckOS ou copie a pasta para /home/player."
+
+# Com --sd, confere que a pasta parece mesmo a particao HOME do goodluckOS
+# (e nao a particao de boot ou root do cartao).
+if [ "$HOME_OPTION" = "sd" ] && [ ! -f "$APPS_FILE" ] && [ ! -d "$HOME_DIR/roms" ]; then
+    die "$HOME_DIR nao parece a particao HOME do goodluckOS (nao tem apps.puppy nem a pasta roms). Confira se escolheu a particao com rotulo HOME."
+fi
+
+# Calcula SHA-256 usando o utilitario disponivel (Linux, macOS ou BusyBox).
+sha256_of() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{ print tolower($1) }'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | awk '{ print tolower($1) }'
+    elif command -v openssl >/dev/null 2>&1; then
+        openssl dgst -sha256 "$1" | awk '{ print tolower($NF) }'
+    else
+        return 1
+    fi
+}
 
 # Em SSH como root, devolve os arquivos ao usuario player. Na particao FAT32
 # (HOME) o chown/chmod pode nao ter efeito; as permissoes vem da montagem.
@@ -189,8 +238,7 @@ done
 if [ -n "$SUM_FILE" ]; then
     expected="$(awk '$2 == "glosfiles/glosfiles" { print tolower($1); exit }' "$SUM_FILE")"
     [ -n "$expected" ] || die "SHA256SUMS nao contem a linha de glosfiles/glosfiles."
-    command -v sha256sum >/dev/null 2>&1 || die "sha256sum nao encontrado; nao e possivel verificar o pacote."
-    actual="$(sha256sum "$SRC_BIN" | awk '{ print tolower($1) }')"
+    actual="$(sha256_of "$SRC_BIN")" || die "nenhum utilitario de SHA-256 encontrado (sha256sum, shasum ou openssl)."
     [ "$actual" = "$expected" ] || die "o binario nao confere com SHA256SUMS. Copie o pacote novamente."
     echo "Integridade conferida (SHA-256)."
 else
@@ -237,7 +285,7 @@ fi
     printf 'NAME=%s\n' "$APP_NAME"
     printf 'DESCRIPTION=Navegue e gerencie arquivos com o gamepad\n'
     printf 'TERMINAL=1\n'
-    printf 'COMMAND=%s\n' "$DEST_BIN"
+    printf 'COMMAND=%s\n' "$TARGET_HOME/glosfiles/glosfiles"
     printf 'ICON=/usr/share/icons/glos-logo.png\n'
     printf '%s\n' "$MARK_END"
 } >> "$TMP_APPS"
@@ -261,6 +309,9 @@ else
     echo "Atalho adicionado em $APPS_FILE."
 fi
 
+if [ "$HOME_OPTION" = "sd" ]; then
+    echo "Instalando no cartao montado em $HOME_DIR (atalho para /home/player/glosfiles/glosfiles)."
+fi
 echo "Instalado em $DEST_BIN"
 echo "Abra o menu do Puppy de novo (ou reinicie o console) e escolha Applications > Explorador de Arquivos."
-echo "Para remover depois: sh \"$0\" --uninstall"
+echo "Para remover depois: sh \"$0\" --uninstall$(if [ "$HOME_OPTION" = "sd" ]; then printf ' --sd "%s"' "$HOME_DIR"; elif [ "$HOME_OPTION" = "home" ]; then printf ' --home "%s"' "$HOME_DIR"; fi)"
