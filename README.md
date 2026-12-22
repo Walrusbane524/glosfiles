@@ -6,10 +6,54 @@ estático: **a instalação é só copiar o binário e adicionar um atalho no me
 goodluckOS**.
 
 - Repositório: <https://github.com/Walrusbane524/glosfiles>
-- Versão atual: **1.0.2**
+- Versão atual: **1.1.0**
 - Revisão de código e riscos conhecidos: [REVISAO.md](REVISAO.md)
 
-## Instalação sem rebuildar o sistema
+## Instalação pelo App Installer (goodluckOS PR #103)
+
+O pacote `glosfiles.zip` segue o formato de apps do **App Installer** do goodluckOS
+([PR #103](https://github.com/CodeZombie/goodluckOS/pull/103), branch `appInstaller` de
+`muhammedbyk/goodluckOS`). Esse instalador ainda **não está na main do goodluckOS** (PR aberto em
+22/12/2026): só funciona em um build do goodluckOS que já tenha o App Installer e a linha **Apps**
+do launcher.
+
+1. Baixe `glosfiles.zip` na página de Releases e copie para a pasta `apps` da HOME
+   (`/home/player/apps`; no PC, com o cartão TF-1 no leitor, é a pasta `apps` da partição HOME).
+2. No console, abra **System > App Installer**.
+3. Selecione `glosfiles.zip` na aba de zips e confirme com **A** (o diálogo pede confirmação).
+   O instalador confere o pacote inteiro (CRC de cada arquivo, nomes, espaço livre), extrai para
+   `HOME/apps/glosfiles` e apaga o zip.
+4. Volte ao launcher: o app aparece na linha **Apps** como **Explorador de Arquivos**, com o
+   ícone do goodluckOS. Para abrir, pressione **A**.
+5. Para fechar: menu **Start > Sair**, ou **START + SELECT** (fecha qualquer app pelo `appctl`;
+   o glosfiles trata o `SIGTERM` restaurando o terminal).
+
+Atualizar: copie o zip novo para `HOME/apps` e instale de novo; o instalador troca a pasta do app
+(um `data/`, se existisse, seria preservado; o glosfiles não guarda dados). Desinstalar: no App
+Installer, na aba de apps instalados, escolha **Explorador de Arquivos**. Se você já usa a
+instalação clássica em `/home/player/glosfiles`, desinstale-a antes com
+`sh instalar-no-console.sh --uninstall` para não ficar com duas entradas no launcher.
+
+O que o launcher faz com este pacote: `COMMAND=./glosfiles` roda com a pasta
+`/home/player/apps/glosfiles` como diretório atual, via `appctl`, e `TERMINAL=1` entrega o
+`/dev/tty1` ao app. O `app.puppy` do zip é (o arquivo de origem tem comentários no topo):
+
+```ini
+[ENTRY]
+NAME=Explorador de Arquivos
+DESCRIPTION=Navegue e gerencie arquivos com o gamepad
+COMMAND=./glosfiles
+ICON=icon.png
+VERSION=1.1.0
+TERMINAL=1
+```
+
+O zip contém 3 arquivos (`app.puppy`, `icon.png` de 64x64 e o binário ARM estático). Ele foi
+validado com as mesmas regras do leitor de zip do `app-installer.cpp` do PR #103 (sem zip64,
+senha, links ou caminhos fora da pasta; CRC de cada arquivo; ícone PNG), e o comando do
+`app.puppy` foi executado a partir da pasta extraída, em emulação ARM.
+
+## Instalação sem rebuildar o sistema (goodluckOS padrão)
 
 O pacote pronto está em [Releases](https://github.com/Walrusbane524/glosfiles/releases/latest):
 `glosfiles-r36s.zip`. Ele contém o binário ARM, o instalador, o `SHA256SUMS` e o código-fonte.
@@ -167,9 +211,10 @@ make                # gera build/glosfiles (nativo, para testes)
 make test           # somente os testes unitarios
 make e2e            # teste de ponta a ponta em pseudo-terminal
 make test-install   # instalador em HOME temporario
+make check-app-zip  # gera o pacote ARM e valida dist/glosfiles.zip (App Installer)
 ```
 
-Para gerar o binário ARM estático e o pacote:
+Para gerar o binário ARM estático e os pacotes:
 
 ```sh
 ZIG=/caminho/para/zig make package
@@ -180,19 +225,27 @@ O script usa **Zig 0.17.1** com alvo `arm-linux-musleabihf` (Cortex-A7). Se não
 tenta `arm-linux-gnueabihf-g++`. Saídas em `dist/` (fora do Git):
 
 - `glosfiles-armhf`: ELF32 ARM, EABI5, hard-float, estático, stripped.
-- `glosfiles-r36s.zip` e `.sha256`: pacote para instalar no console.
-- `glosfiles-r36s/SHA256SUMS`: hash interno conferido pelo instalador.
+- `glosfiles.zip` e `.sha256`: pacote do App Installer (PR #103), com `app.puppy`, `icon.png` e o
+  binário, para copiar em `HOME/apps`.
+- `glosfiles-r36s.zip` e `.sha256`: pacote do instalador clássico para instalar no console.
+- `glosfiles-r36s/SHA256SUMS`: hash interno conferido pelo instalador clássico.
+
+`make check-app-zip` roda `tests/app_zip_test.py`, que reproduz as regras de inspeção do
+`app-installer.cpp` do PR #103 e, com `QEMU=/caminho/qemu-arm-static`, extrai o zip numa HOME
+temporária e executa `./glosfiles` a partir da pasta do app, sem argumentos e com os overrides de
+desenvolvimento (dois cenários).
 
 O workflow `.github/workflows/ci.yml` roda `make check` a cada push e pull request.
 
 ## Publicar uma versão
 
-1. Atualize a versão em `src/main.cpp`, `packaging/rootfs/package/glosfiles/glosfiles.mk` e
-   `README.md`.
-2. Rode `make check` e `ZIG=... make package`.
+1. Atualize a versão em `src/main.cpp`, `packaging/app.puppy`,
+   `packaging/rootfs/package/glosfiles/glosfiles.mk`, `packaging/LEIA-ME.txt` e `README.md`.
+2. Rode `make check` e `QEMU=/caminho/qemu-arm-static ZIG=... make check-app-zip` (que também
+   gera `dist/glosfiles.zip` e `dist/glosfiles-r36s.zip`).
 3. Crie o commit, a tag (`git tag vX.Y.Z`) e envie para o GitHub.
-4. Crie a release no GitHub e anexe `dist/glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` e
-   `dist/glosfiles-armhf`.
+4. Crie a release no GitHub e anexe `dist/glosfiles.zip`, `glosfiles.zip.sha256`,
+   `glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` e `dist/glosfiles-armhf`.
 
 ## Integração opcional no Buildroot
 
@@ -212,13 +265,18 @@ build futuro do goodluckOS. Os arquivos estão em `packaging/rootfs/package/glos
 src/            codigo C++17 (app, canvas, fsops, policy, keyboard, input, pathutil, main)
 tests/          testes unitarios, pty_test.py e install_test.sh
 scripts/        build-armhf.sh e package.sh
-packaging/      instalador, entrada do Puppy, LEIA-ME e arquivos opcionais do Buildroot
+packaging/      instalador clássico, apps.puppy.entry, LEIA-ME, app.puppy + icon.png do
+                App Installer e arquivos opcionais do Buildroot
 .github/        workflow de CI
 REVISAO.md      achados da revisao, correcoes e riscos residuais
 ```
 
 ## Limitações e o que falta verificar no aparelho real
 
+- O pacote do App Installer (`glosfiles.zip`) foi validado contra as regras e o leitor de zip do
+  `app-installer.cpp` do PR #103 e executado extraído em emulação; não foi instalado pela tela do
+  App Installer nem aberto pelo launcher do PR em um console. O PR #103 ainda não está na main do
+  goodluckOS.
 - **Não foi testado em um R36S físico.** A validação foi feita no servidor (nativo e com
   AddressSanitizer/UBSan) e com o binário armhf sob QEMU. Ainda precisam de confirmação no
   hardware: leitura do gamepad real, fonte/cores no console 640x480, montagem e remoção real do
@@ -241,6 +299,13 @@ REVISAO.md      achados da revisao, correcoes e riscos residuais
 
 ## Registro
 
+- **1.1.0 (2026-12-22):** pacote `glosfiles.zip` no formato do App Installer do goodluckOS
+  (PR #103, branch `appInstaller`): `app.puppy` com `TERMINAL=1` e `COMMAND=./glosfiles`, ícone
+  `glos-logo-sm.png` do goodluckOS, binário estático. `scripts/package.sh` gera os dois pacotes
+  (e ignora `__pycache__`/`.pyc`); `tests/app_zip_test.py` valida o zip pelas regras do instalador
+  e executa o app extraído a partir da pasta do app; o zip foi conferido também contra o leitor
+  C++ extraído do `app-installer.cpp` do PR. Testes clássicos seguem passando. Não testado no
+  console físico nem com o App Installer/launcher compilados de verdade.
 - **1.0.2 (2026-12-22):** instalação sem OTG pelo leitor de cartão SD na partição HOME
   (TF-1), com `--sd` no instalador e instruções para Windows, Linux e macOS; instalador
   aceita `shasum`/`openssl` quando não há `sha256sum`. Testes do instalador cobrem o modo

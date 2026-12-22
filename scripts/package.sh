@@ -3,6 +3,7 @@
 # Uso: ./scripts/package.sh [caminho-do-binario-armhf]
 set -euo pipefail
 cd "$(dirname "$0")/.."
+ROOT="$(pwd)"
 
 BIN="${1:-dist/glosfiles-armhf}"
 if [ ! -f "$BIN" ]; then
@@ -26,10 +27,29 @@ cp REVISAO.md "$STAGE/REVISAO.md"
 # Hash conferido pelo instalador antes de copiar o binario.
 ( cd "$STAGE" && sha256sum glosfiles/glosfiles > SHA256SUMS )
 
+# Pacote para o App Installer do goodluckOS (PR #103, branch appInstaller):
+# zip de uma pasta com app.puppy + icone + binario, copiado para HOME/apps.
+APP_ZIP="dist/glosfiles.zip"
+APP_TMP="$(mktemp -d "${TMPDIR:-/tmp}/glosfiles-app-XXXXXX")"
+trap 'rm -rf "$APP_TMP"' EXIT
+mkdir -p "$APP_TMP/glosfiles"
+cp "$BIN" "$APP_TMP/glosfiles/glosfiles"
+chmod 755 "$APP_TMP/glosfiles/glosfiles"
+cp packaging/app.puppy "$APP_TMP/glosfiles/app.puppy"
+cp packaging/icon.png "$APP_TMP/glosfiles/icon.png"
+chmod 644 "$APP_TMP/glosfiles/app.puppy" "$APP_TMP/glosfiles/icon.png"
+rm -f "$APP_ZIP" "$APP_ZIP.sha256"
+( cd "$APP_TMP" && zip -qr -X "$ROOT/$APP_ZIP" glosfiles )
+( cd dist && sha256sum "$(basename "$APP_ZIP")" > "$(basename "$APP_ZIP").sha256" )
+
 # Codigo-fonte junto, para auditoria/recompilacao.
 cp README.md REVISAO.md Makefile "$STAGE/fonte/"
 cp -r src tests scripts "$STAGE/fonte/"
+cp packaging/app.puppy packaging/icon.png "$STAGE/fonte/packaging/"
 cp src/*.cpp src/*.hpp "$STAGE/fonte/packaging/rootfs/package/glosfiles/"
+# Bytecode Python de rodadas locais nao entra no pacote.
+find "$STAGE/fonte" -type d -name '__pycache__' -prune -exec rm -rf {} +
+find "$STAGE/fonte" -type f -name '*.pyc' -delete
 cp packaging/rootfs/package/glosfiles/glosfiles.mk \
    packaging/rootfs/package/glosfiles/Config.in \
    "$STAGE/fonte/packaging/rootfs/package/glosfiles/"
@@ -39,4 +59,6 @@ cp packaging/rootfs/package/glosfiles/glosfiles.mk \
 ( cd dist && sha256sum "$(basename "$ZIP")" > "$(basename "$ZIP").sha256" )
 echo "Pacote: $ZIP"
 unzip -l "$ZIP" | tail -n 8
-sha256sum "$ZIP" "$BIN"
+echo "Pacote App Installer: $APP_ZIP"
+unzip -l "$APP_ZIP"
+sha256sum "$ZIP" "$APP_ZIP" "$BIN"

@@ -1,0 +1,11 @@
+# Explorador de Arquivos para goodluckOS - manifesto do App Installer.
+# Formato: docs/making-apps.md do goodluckOS (PR #103, branch appInstaller).
+# O launcher executa COMMAND dentro da pasta do app, como usuario player;
+# com TERMINAL=1 o app recebe o console (tty1) pelo appctl.
+[ENTRY]
+NAME=Explorador de Arquivos
+DESCRIPTION=Navegue e gerencie arquivos com o gamepad
+COMMAND=./glosfiles
+ICON=icon.png
+VERSION=1.1.0
+TERMINAL=1

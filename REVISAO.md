@@ -70,3 +70,27 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
 - `readelf`: ELF32 ARM, EABI5 hard-float, `cortex-a7`, VFPv4, estático, sem interpretador.
 - Hashes dos artefatos publicados em `dist/glosfiles-r36s.zip.sha256`, `dist/glosfiles-armhf` e na
   release do GitHub.
+
+## 1.1.0 - pacote para o App Installer (goodluckOS PR #103)
+
+- Formato lido em `docs/making-apps.md`, `docs/example-app/HelloWorld` e no diff do PR #103
+  (head `a7c9b18`, fork `muhammedbyk/goodluckOS`, branch `appInstaller`, base `a162174`):
+  app = pasta em `HOME/apps` com `app.puppy`; o launcher acrescenta `cd '<pasta>' &&` ao
+  `COMMAND`, roda como `player` e, com `TERMINAL=1`, entrega o `tty1` pelo `appctl`.
+- `packaging/app.puppy`: `NAME=Explorador de Arquivos`, `COMMAND=./glosfiles`, `ICON=icon.png`,
+  `VERSION=1.1.0`, `TERMINAL=1`. `packaging/icon.png`: `glos-logo-sm.png` (64x64) do proprio
+  goodluckOS.
+- `scripts/package.sh` passou a gerar tambem `dist/glosfiles.zip` (raiz `glosfiles/` com
+  `app.puppy`, `icon.png` e o binario estatico; `zip -X`, sem zip64, senha ou links) e
+  `.sha256`; o zip classico continua igual e agora ignora `__pycache__`/`.pyc` de rodadas locais.
+  O teste nao grava bytecode em `tests/`.
+- Verificacao: `tests/app_zip_test.py` reproduz as regras de `Zip::open`, `checkEntry`,
+  `parseManifest`, `validName`, `pngSize` e o espaco extra de 8 MiB do `app-installer.cpp`;
+  confere ELF32 ARM hard-float sem `PT_INTERP`; extrai numa HOME temporaria e executa
+  `./glosfiles` com cwd na pasta do app, em PTY, com e sem os overrides de desenvolvimento.
+  Alem disso, o leitor de zip real do `app-installer.cpp` (trechos copiados sem alteracao num
+  harness com zlib) leu o `glosfiles.zip` e aceitou pasta, manifesto, icone e CRC de todos os
+  arquivos.
+- Riscos residuais: o PR #103 nao esta na main do goodluckOS; a tela do App Installer, o launcher
+  com a linha Apps e o `appctl` em `tty1` nao foram executados aqui; um R36S com a instalacao
+  classica continua com a entrada antiga em `apps.puppy` se o usuario nao desinstala-la antes.

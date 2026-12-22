@@ -16,7 +16,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class Session:
-    def __init__(self, cmd, env):
+    def __init__(self, cmd, env, cwd=None):
         self.master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 80, 0, 0))
         self.proc = subprocess.Popen(
@@ -25,6 +25,7 @@ class Session:
             stdout=slave,
             stderr=slave,
             env=env,
+            cwd=cwd,
             preexec_fn=os.setsid,
             close_fds=True,
         )

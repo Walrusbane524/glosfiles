@@ -1,5 +1,8 @@
-Explorador de Arquivos para goodluckOS (R36S) - versao 1.0.2
-=============================================================
+Explorador de Arquivos para goodluckOS (R36S) - versao 1.1.0
+==============================================================
+
+Este pacote instala sem rebuild do goodluckOS. Tambem existe o pacote
+glosfiles.zip, para o App Installer do goodluckOS (PR #103).
 
 Conteudo deste pacote:
   glosfiles/glosfiles       binario ARMv7 hard-float, estatico (nao precisa de libs extras)

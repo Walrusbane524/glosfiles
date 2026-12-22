@@ -36,7 +36,13 @@ armhf:
 package: armhf
 	./scripts/package.sh
 
-clean:
-	rm -rf build dist/glosfiles-armhf dist/glosfiles-r36s dist/glosfiles-r36s.zip
+# Valida dist/glosfiles.zip pelas regras do App Installer (PR #103).
+# Com QEMU=/caminho/qemu-arm-static tambem executa o app extraido.
+check-app-zip: package
+	python3 tests/app_zip_test.py $(if $(QEMU),--qemu "$(QEMU)",) dist/glosfiles.zip
 
-.PHONY: all test e2e test-install check run armhf package clean
+clean:
+	rm -rf build dist/glosfiles-armhf dist/glosfiles-r36s dist/glosfiles-r36s.zip \
+	       dist/glosfiles-r36s.zip.sha256 dist/glosfiles.zip dist/glosfiles.zip.sha256
+
+.PHONY: all test e2e test-install check run armhf package check-app-zip clean
