@@ -135,7 +135,7 @@ int main(int argc, char* argv[]) {
             printHelp();
             return 0;
         } else if (a == "--version") {
-            std::cout << "glosfiles 1.0.0\n";
+            std::cout << "glosfiles 1.0.1\n";
             return 0;
         } else if (a == "--path" || a == "--left") {
             std::string v;

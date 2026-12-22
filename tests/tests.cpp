@@ -283,6 +283,25 @@ static void testFsCopyMoveRemove() {
     }
     CHECK(!leftover);
 
+    // Nome longo perto do limite de 255 bytes: o temporario tem nome curto e a copia funciona
+    {
+        std::string longName(240, 'n');
+        writeFile(t.path + "/orig_" + longName, "longo");
+        r = copyPath(t.path + "/orig_" + longName, dst + "/" + longName, false);
+        CHECK(r.ok);
+        CHECK_EQ(readFile(dst + "/" + longName), std::string("longo"));
+        std::string longLink(235, 'l');
+        CHECK_EQ(symlink("alvo.txt", (t.path + "/" + longLink).c_str()), 0);
+        r = copyPath(t.path + "/" + longLink, dst + "/" + longLink, false);
+        CHECK(r.ok);
+        CHECK(lstat((dst + "/" + longLink).c_str(), &st) == 0 && S_ISLNK(st.st_mode));
+        std::vector<DirEntry> leftovers;
+        CHECK(listDirectory(dst, leftovers, err, true));
+        for (const auto& le : leftovers) {
+            CHECK(le.name.find(".glosfiles-") == std::string::npos);
+        }
+    }
+
     // Cancelamento de pasta remove o que ja foi criado
     cancel = true;
     r = copyPath(src, dst + "/cancela_dir", false, cb);
@@ -345,6 +364,14 @@ static void testFsCopyMoveRemove() {
     writeFile(t.path + "/ja_existe", "y");
     r = renamePath(t.path + "/renomeada/arquivo", t.path + "/ja_existe");
     CHECK(!r.ok);
+    // Renomear para outro nome que ja e hardlink do mesmo arquivo nao pode fingir sucesso
+    writeFile(t.path + "/hl_a.txt", "h");
+    CHECK_EQ(link((t.path + "/hl_a.txt").c_str(), (t.path + "/hl_b.txt").c_str()), 0);
+    r = renamePath(t.path + "/hl_a.txt", t.path + "/hl_b.txt");
+    CHECK(!r.ok);
+    CHECK(pathExists(t.path + "/hl_a.txt"));
+    CHECK_EQ(readFile(t.path + "/hl_a.txt"), std::string("h"));
+    CHECK(removePath(t.path + "/hl_a.txt").ok);
 
     // remover arquivo, symlink (nao segue), pasta recursiva
     CHECK(removePath(t.path + "/ja_existe").ok);
@@ -963,6 +990,7 @@ static void testAppDraw() {
     std::string other = t.path + "/other";
     writeFile(home + "/arquivo.txt", "conteudo");
     writeFile(home + "/pasta/um.txt", "1");
+    writeFile(home + "/" + std::string(90, 'm'), "nome comprido");
     writeFile(other + "/outro.txt", "2");
     App app(baseCfg(home, other, {home, other}));
     app.setTerminalSize(80, 30);
@@ -1035,6 +1063,20 @@ static void testAppDraw() {
     for (const auto& l : lines) hall += l + "\n";
     CHECK(hall.find("Ajuda") != std::string::npos);
     CHECK(hall.find("Controle") != std::string::npos);
+    app.handle(Action::Ok);  // fecha ajuda
+
+    // Teclado virtual com nome maior que o campo: o cursor '|' continua visivel
+    CHECK(app.selectByName(0, std::string(90, 'm')));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Renomear"));
+    CHECK_EQ(app.mode(), App::Mode::Keyboard);
+    Canvas kl(80, 30);
+    app.draw(kl);
+    lines = kl.plain();
+    CHECK(lines[11].find('|') != std::string::npos);
+    CHECK_EQ(pathutil::displayWidth(lines[11]), static_cast<size_t>(80));
+    app.handle(Action::Back);
+    CHECK_EQ(app.mode(), App::Mode::Main);
 }
 
 static void testAppProgressHook() {
@@ -1069,6 +1111,8 @@ static void testAppFileCopyOverwrite() {
     writeFile(home + "/exist.txt", "old");
     writeFile(other + "/exist.txt", "keep");
     writeFile(other + "/keep.txt", "k");
+    writeFile(home + "/pasta_alvo.txt", "sou arquivo");
+    fs::create_directories(other + "/pasta_alvo.txt");
     App app(baseCfg(home, other, {home, other}));
     app.setTerminalSize(80, 30);
 
@@ -1095,6 +1139,24 @@ static void testAppFileCopyOverwrite() {
     app.handle(Action::Ok);
     CHECK_EQ(app.mode(), App::Mode::Main);
     CHECK_EQ(readFile(other + "/exist.txt"), std::string("old"));
+
+    // Destino com o mesmo nome mas que e uma pasta: recusa antes de pedir confirmacao
+    CHECK(app.selectByName(0, "pasta_alvo.txt"));
+    app.handle(Action::Copy);
+    CHECK_EQ(app.mode(), App::Mode::Message);
+    CHECK_EQ(app.messageTitle(), std::string("Copiar"));
+    CHECK(app.messageLines().size() >= 2);
+    CHECK(app.messageLines()[0].find("existe") != std::string::npos);
+    CHECK(isDirPath(other + "/pasta_alvo.txt"));
+    app.handle(Action::Ok);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    // Mover arquivo para cima de pasta existente tambem e recusado antes da confirmacao
+    app.handle(Action::Move);
+    CHECK_EQ(app.mode(), App::Mode::Message);
+    CHECK_EQ(app.messageTitle(), std::string("Mover"));
+    CHECK(pathExists(home + "/pasta_alvo.txt"));
+    CHECK(isDirPath(other + "/pasta_alvo.txt"));
+    app.handle(Action::Ok);
 }
 
 static void testAppCancelTransfer() {

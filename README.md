@@ -5,7 +5,7 @@ R36S com goodluckOS. Foi escrito em C++17, sem ncurses/SDL, usando leitura diret
 `/dev/input/event*` e sequências ANSI/VT100. O binário armhf é estático e não exige
 nenhuma biblioteca ou utilitário novo no console.
 
-Nome de trabalho do pacote: **glosfiles** (versão 1.0.0).
+Nome de trabalho do pacote: **glosfiles** (versão 1.0.1).
 
 ## Destaques
 
@@ -131,8 +131,10 @@ O campo `TERMINAL=1` é o que faz o Puppy entregar o `/dev/tty1` ao app via
 - **Apagar/substituir**: nunca ocorre com um toque só. Primeiro abre confirmação com
   “Cancelar” selecionado; é preciso ir para “Apagar”/“Substituir” e confirmar. Como
   FAT/exFAT não tem lixeira, o texto avisa que não há como desfazer.
-- **Cópia**: verifica espaço livre antes; grava em arquivo temporário
-  `.glosfiles-part-*` no destino, chama `fsync`, fecha e renomeia para o nome final.
+- **Cópia**: verifica espaço livre antes; grava em um arquivo temporário de nome
+  curto (`.glosfiles-part-<pid>-<seq>`) na mesma pasta do destino, chama `fsync`,
+  fecha e renomeia para o nome final. O temporário não usa o nome final como
+  prefixo, então nomes longos (perto de 255 bytes, comuns no FAT) copiam normalmente.
   Em erro ou cancelamento remove o temporário e o que já tinha sido criado. Mover no
   mesmo sistema de arquivos usa `rename`; entre sistemas diferentes copia e só depois
   apaga a origem, avisando se a remoção da origem falhar.
@@ -144,8 +146,10 @@ O campo `TERMINAL=1` é o que faz o Puppy entregar o `/dev/tty1` ao app via
   pois esses sistemas não suportam links.
 - **Tela**: 80x30 na fonte do console do R36S, adaptando-se a 60x20 ou maior. As
   strings da interface são ASCII de propósito (sem acentos), para não depender de
-  glifos extras da fonte do console; nomes de arquivos UTF-8 são exibidos sem quebrar
-  o alinhamento.
+  glifos extras da fonte do console. Nomes UTF-8 com acentos latinos (uma célula por
+  caractere) mantêm o alinhamento; caracteres largos (CJK, emoji) ou combinantes não
+  são calculados em colunas e podem desalinhar a linha. No teclado virtual, o campo
+  de texto rola para manter o cursor `|` visível mesmo em nomes maiores que a caixa.
 
 ## Compilação
 
@@ -172,19 +176,22 @@ ZIG=/caminho/zig/zig ./scripts/build-armhf.sh
 
 Resultado gerado:
 
-- Tamanho: **623.888 bytes**
-- SHA-256: `82ed8004d784777d1cb3d55e725f6933482be61191d534347f2ddb9cf1af6fbc`
+- Tamanho: **625.728 bytes**
+- SHA-256: `0d85be6ae616953c051491d514cf47d854395e0b14e5f3464219e0f5c545ded0`
 - `readelf`: ELF32, ARM, EABI5, hard-float ABI, CPU `cortex-a7`, arquitetura v7,
   VFPv4, sem seção dinâmica (não depende de bibliotecas do console).
 
 ### Testes realizados
 
-- **497/497 verificações** em 15 grupos de testes offline (`make test`), cobrindo:
+- **529/529 verificações** em 15 grupos de testes offline (`make test`), cobrindo:
   caminhos, desenho/UTF-8, listagem, nomes FAT, cópia/movimentação/remoção/renomeação,
   cancelamento, espaço insuficiente, política de escrita e symlinks, teclado virtual,
   decodificação do gamepad (incluindo stick 0..255, D-pad, hat e A/B), repetição
   automática, navegação, menus, locais, confirmação de exclusão, sobrescrita,
-  progresso, cancelamento e desenho em 80x30 e 60x20.
+  progresso, cancelamento, desenho em 80x30 e 60x20, nomes longos de 240 bytes,
+  renomear para hardlink existente, destino pasta recusado antes da confirmação e
+  cursor do teclado sempre visível. Também passam com AddressSanitizer e
+  UndefinedBehaviorSanitizer.
 - **Teste de ponta a ponta com pseudo-terminal** (`tests/pty_test.py`): inicia o app
   de verdade, entra e volta de pasta, copia com X, apaga com menu + confirmação,
   abre/cancela o teclado virtual, abre locais, sai pelo menu e confere o código 0 e a
@@ -290,3 +297,11 @@ glosfiles/
   (497 verificações), teste de ponta a ponta em pseudo-terminal (nativo e armhf via
   QEMU), binário armhf estático e pacote de distribuição com instalador e arquivos
   de Buildroot.
+- **2026-12-22 (revisão 1.0.1)**: revisão de código encontrou e corrigiu:
+  cópia de arquivo com nome longo falhando por `ENAMETOOLONG` no temporário (agora o
+  temporário tem nome curto próprio); pedido de “Substituir” seguido de erro quando
+  o destino era uma pasta com o mesmo nome (agora recusa antes, com mensagem clara);
+  renomear para um nome que já era hardlink do mesmo arquivo fingindo sucesso (agora
+  recusa); cursor do teclado virtual sumindo em nomes longos (campo agora rola).
+  Também corrigidos `f_frsize` zero em `statvfs` e o parâmetro `maxDepth` ignorado em
+  `treeSize`. Testes: 529/529. Binário e zip regerados.

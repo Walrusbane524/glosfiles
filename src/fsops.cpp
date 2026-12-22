@@ -58,6 +58,15 @@ std::string unescapeMount(const std::string& s) {
     return out;
 }
 
+// Nome curto de temporario no mesmo diretorio do destino. Nao usa o nome final
+// como prefixo porque no FAT/exFAT um nome valido pode ja estar perto do limite
+// de 255 e o sufixo faria a copia falhar com ENAMETOOLONG.
+std::string tempSibling(const std::string& dst, const char* tag, int seq) {
+    return pathutil::join(pathutil::parent(dst), std::string(".glosfiles-") + tag + "-" +
+                          std::to_string(static_cast<long long>(getpid())) + "-" +
+                          std::to_string(seq));
+}
+
 struct CopyState {
     const OpCallbacks* cb = nullptr;
     uint64_t total = 0;
@@ -84,9 +93,10 @@ bool checkCancel(CopyState& st) {
     return false;
 }
 
-uint64_t treeSizeRec(const std::string& path, std::string& error, int depth, bool& failed) {
+uint64_t treeSizeRec(const std::string& path, std::string& error, int depth, int maxDepth,
+                     bool& failed) {
     if (failed) return 0;
-    if (depth > 64) {
+    if (depth > maxDepth) {
         failed = true;
         error = "Arvore de pastas profunda demais (mais de 64 niveis).";
         return 0;
@@ -116,7 +126,7 @@ uint64_t treeSizeRec(const std::string& path, std::string& error, int depth, boo
     while ((de = readdir(d)) != nullptr) {
         if (std::strcmp(de->d_name, ".") == 0 || std::strcmp(de->d_name, "..") == 0) continue;
         std::string child = pathutil::join(path, de->d_name);
-        uint64_t n = treeSizeRec(child, error, depth + 1, failed);
+        uint64_t n = treeSizeRec(child, error, depth + 1, maxDepth, failed);
         if (failed) break;
         if (total > std::numeric_limits<uint64_t>::max() - n) {
             total = std::numeric_limits<uint64_t>::max();
@@ -174,12 +184,20 @@ bool copyRegular(const std::string& src, const std::string& dst, const struct st
         return false;
     }
 
-    st.tempSeq += 1;
-    std::string tmp = dst + ".glosfiles-part-" + std::to_string(static_cast<long long>(getpid())) +
-                      "-" + std::to_string(st.tempSeq);
-    int out = open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    int out = -1;
+    std::string tmp;
+    int openErrno = 0;
+    for (int attempt = 0; attempt < 100 && out < 0; ++attempt) {
+        st.tempSeq += 1;
+        tmp = tempSibling(dst, "part", st.tempSeq);
+        out = open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        if (out < 0) {
+            openErrno = errno;
+            if (openErrno != EEXIST) break;
+        }
+    }
     if (out < 0) {
-        st.error = sysErr("Nao foi possivel criar temporario em '" + pathutil::parent(dst) + "'", errno);
+        st.error = sysErr("Nao foi possivel criar temporario em '" + pathutil::parent(dst) + "'", openErrno);
         close(in);
         return false;
     }
@@ -266,12 +284,21 @@ bool copySymlink(const std::string& src, const std::string& dst, const struct st
         }
         if (static_cast<size_t>(n) < buf.size()) {
             std::string target(buf.data(), static_cast<size_t>(n));
-            st.tempSeq += 1;
-            std::string tmp = dst + ".glosfiles-link-" +
-                              std::to_string(static_cast<long long>(getpid())) + "-" +
-                              std::to_string(st.tempSeq);
-            if (symlink(target.c_str(), tmp.c_str()) != 0) {
-                st.error = sysErr("Nao foi possivel criar o link em '" + dst + "'", errno);
+            std::string tmp;
+            bool created = false;
+            int linkErrno = 0;
+            for (int attempt = 0; attempt < 100 && !created; ++attempt) {
+                st.tempSeq += 1;
+                tmp = tempSibling(dst, "link", st.tempSeq);
+                if (symlink(target.c_str(), tmp.c_str()) == 0) {
+                    created = true;
+                } else {
+                    linkErrno = errno;
+                    if (linkErrno != EEXIST) break;
+                }
+            }
+            if (!created) {
+                st.error = sysErr("Nao foi possivel criar o link em '" + dst + "'", linkErrno);
                 return false;
             }
             if (rename(tmp.c_str(), dst.c_str()) != 0) {
@@ -410,6 +437,22 @@ FsResult removeRec(const std::string& path, int depth) {
     return r;
 }
 
+// Diz se o diretorio contem uma entrada com esse nome exato (diferencia maiusculas).
+bool directoryHasExactName(const std::string& dir, const std::string& name) {
+    DIR* d = opendir(dir.c_str());
+    if (!d) return true;  // conservador: na duvida, trata como existente
+    bool found = false;
+    struct dirent* de;
+    while ((de = readdir(d)) != nullptr) {
+        if (name == de->d_name) {
+            found = true;
+            break;
+        }
+    }
+    closedir(d);
+    return found;
+}
+
 }  // namespace
 
 bool listDirectory(const std::string& path, std::vector<DirEntry>& out, std::string& error,
@@ -479,17 +522,21 @@ bool statVolume(const std::string& path, VolumeInfo& out, std::string& error) {
         error = sysErr("Nao foi possivel ler o espaco livre de '" + path + "'", errno);
         return false;
     }
+    out.total = 0;
+    out.freeTotal = 0;
+    out.freeAvail = 0;
     out.ok = true;
-    out.total = static_cast<uint64_t>(sv.f_blocks) * static_cast<uint64_t>(sv.f_frsize);
-    out.freeTotal = static_cast<uint64_t>(sv.f_bfree) * static_cast<uint64_t>(sv.f_frsize);
-    out.freeAvail = static_cast<uint64_t>(sv.f_bavail) * static_cast<uint64_t>(sv.f_frsize);
+    uint64_t frsize = (sv.f_frsize > 0) ? static_cast<uint64_t>(sv.f_frsize)
+                                        : static_cast<uint64_t>(sv.f_bsize);
+    out.total = static_cast<uint64_t>(sv.f_blocks) * frsize;
+    out.freeTotal = static_cast<uint64_t>(sv.f_bfree) * frsize;
+    out.freeAvail = static_cast<uint64_t>(sv.f_bavail) * frsize;
     return true;
 }
 
 uint64_t treeSize(const std::string& path, std::string& error, int maxDepth) {
     bool failed = false;
-    (void)maxDepth;
-    uint64_t n = treeSizeRec(path, error, 0, failed);
+    uint64_t n = treeSizeRec(path, error, 0, maxDepth < 0 ? 64 : maxDepth, failed);
     if (failed) return std::numeric_limits<uint64_t>::max();
     return n;
 }
@@ -724,6 +771,18 @@ FsResult renamePath(const std::string& src, const std::string& dst) {
     struct stat dstSt;
     if (lstat(d.c_str(), &dstSt) == 0) {
         if (!(dstSt.st_dev == sst.st_dev && dstSt.st_ino == sst.st_ino)) {
+            res.error = "Ja existe um item com esse nome.";
+            return res;
+        }
+        // Mesmo inode: pode ser um hardlink com outro nome (o rename viraria um
+        // no-op silencioso) ou o mesmo arquivo num FS insensivel a caixa, onde
+        // renomear so a caixa e valido. So recusa se os dois nomes existirem
+        // de fato no diretorio.
+        std::string sName = pathutil::base(s);
+        std::string dName = pathutil::base(d);
+        if (sName != dName &&
+            directoryHasExactName(pathutil::parent(s), sName) &&
+            directoryHasExactName(pathutil::parent(d), dName)) {
             res.error = "Ja existe um item com esse nome.";
             return res;
         }

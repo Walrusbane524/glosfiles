@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-GLOSFILES_VERSION = 1.0.0
+GLOSFILES_VERSION = 1.0.1
 GLOSFILES_SITE = $(GLOSFILES_PKGDIR)
 GLOSFILES_SITE_METHOD = local
 

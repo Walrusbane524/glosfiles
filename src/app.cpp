@@ -82,6 +82,35 @@ std::string centerText(const std::string& s, int width) {
     return std::string(left, ' ') + s + std::string(right, ' ');
 }
 
+// Fatia os caracteres [startCol, startCol + count) de uma string UTF-8.
+std::string sliceColumns(const std::string& s, size_t startCol, size_t count) {
+    size_t pos = 0;
+    size_t col = 0;
+    while (pos < s.size() && col < startCol) {
+        pos = nextCharPos(s, pos);
+        ++col;
+    }
+    size_t begin = pos;
+    size_t taken = 0;
+    while (pos < s.size() && taken < count) {
+        pos = nextCharPos(s, pos);
+        ++taken;
+    }
+    return s.substr(begin, pos - begin);
+}
+
+// Campo do teclado virtual: texto com o cursor '|' sempre visivel. Se o nome
+// nao couber, a janela rola para a esquerda ate o cursor aparecer.
+std::string fieldAroundCaret(const std::string& text, size_t caret, size_t width) {
+    if (width == 0) return std::string();
+    if (caret > text.size()) caret = text.size();
+    std::string marked = text.substr(0, caret) + "|" + text.substr(caret);
+    if (pathutil::displayWidth(marked) <= width) return pathutil::padRight(marked, width);
+    size_t caretCol = pathutil::displayWidth(text.substr(0, caret));
+    size_t start = (caretCol >= width) ? caretCol - width + 1 : 0;
+    return pathutil::padRight(sliceColumns(marked, start, width), width);
+}
+
 void drawBox(Canvas& c, int x, int y, int w, int h, const std::string& title) {
     if (w < 4 || h < 3) return;
     c.fillRect(x, y, w, h, ' ', ST_NONE);
@@ -861,13 +890,12 @@ void App::initiateTransfer(bool move) {
     struct stat dstSt;
     bool dstExists = (lstat(dst.c_str(), &dstSt) == 0);
     if (dstExists) {
-        if (e.isDir) {
+        // Pasta no destino nunca e substituida automaticamente; recusa antes de
+        // pedir confirmacao (inclusive quando a origem e um arquivo).
+        if (e.isDir || S_ISDIR(dstSt.st_mode)) {
             showError(move ? "Mover" : "Copiar",
                       {"Destino ja existe:", dst, "Apague ou renomeie o destino antes."});
             return;
-        }
-        if (stat(src.c_str(), &dstSt) == 0) {
-            // segue para confirmacao mesmo se for link; sem caso especial
         }
         if (!checkSpace(src, dst, move, e)) return;
         pending_.kind = move ? PendingOp::OverwriteMove : PendingOp::OverwriteCopy;
@@ -1225,17 +1253,11 @@ void App::drawKeyboard(Canvas& c) const {
     int tx = x + 2;
     c.text(tx, y + 1, pathutil::fitRight(kbPrompt_, static_cast<size_t>(innerW)), ST_NONE, innerW);
 
-    // Campo de texto com marcador de cursor '|'
+    // Campo de texto com marcador de cursor '|' (rola para manter o cursor visivel)
     std::string full = kb_.text();
     size_t caret = kb_.caret();
     if (caret > full.size()) caret = full.size();
-    std::string marked = full.substr(0, caret) + "|" + full.substr(caret);
-    std::string shown;
-    if (pathutil::displayWidth(marked) <= static_cast<size_t>(innerW)) {
-        shown = pathutil::padRight(marked, static_cast<size_t>(innerW));
-    } else {
-        shown = pathutil::fitLeft(marked, static_cast<size_t>(innerW));
-    }
+    std::string shown = fieldAroundCaret(full, caret, static_cast<size_t>(innerW));
     c.fillRect(tx, y + 2, innerW, 1, ' ', ST_INVERSE);
     c.text(tx, y + 2, shown, ST_INVERSE, innerW);
 
