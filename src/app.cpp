@@ -173,6 +173,12 @@ void App::setTerminalSize(int cols, int rows) {
     termRows_ = rows < 10 ? 10 : rows;
     ensureSelectionVisible(0);
     ensureSelectionVisible(1);
+    if (mode_ == Mode::Viewer && !refreshViewerLines()) {
+        closeViewer();
+        message_ = T("Leitor fechado: o arquivo tem linhas demais para a nova largura.",
+                     "Viewer closed: the file has too many lines for the new width.");
+        messageIsError_ = true;
+    }
 }
 
 void App::ensureSelectionVisible(int idx) {
@@ -304,6 +310,8 @@ bool App::handle(Action action) {
             return handleMessage(action);
         case Mode::Keyboard:
             return handleKeyboard(action);
+        case Mode::Viewer:
+            return handleViewer(action);
     }
     return false;
 }
@@ -399,9 +407,7 @@ bool App::handleMain(Action a) {
                     messageIsError_ = false;
                 }
             } else {
-                message_ = T("Use X copiar, Y mover ou Start para o menu.",
-                             "Use X to copy, Y to move, or Start for the menu.");
-                messageIsError_ = false;
+                openViewer();
             }
             return true;
         }
@@ -672,7 +678,7 @@ void App::showHelp() {
             "Controls:",
             "  D-pad / stick  move selection",
             "  Left/Right  switch panel",
-            "  A  open folder / confirm",
+            "  A  open folder / read text file / confirm",
             "  B  back to parent folder",
             "  X  copy to other panel",
             "  Y  move to other panel",
@@ -689,7 +695,7 @@ void App::showHelp() {
             "Controle:",
             "  D-pad / stick  move a selecao",
             "  Esquerda/Direita troca de painel",
-            "  A  abre pasta / confirma",
+            "  A  abre pasta / le arquivo de texto / confirma",
             "  B  volta para a pasta anterior",
             "  X  copia para o outro painel",
             "  Y  move para o outro painel",
@@ -703,6 +709,99 @@ void App::showHelp() {
         };
     }
     mode_ = Mode::Message;
+}
+
+int App::viewerBodyRows() const {
+    int rows = termRows_ - 2;
+    return rows < 1 ? 1 : rows;
+}
+
+bool App::refreshViewerLines() {
+    std::vector<std::string>().swap(viewerLines_);
+    bool tooMany = false;
+    viewerLines_ = wrapTextDocument(textDoc_.text,
+                                    static_cast<size_t>(viewCols_ < 1 ? 1 : viewCols_),
+                                    &tooMany);
+    if (tooMany) {
+        std::vector<std::string>().swap(viewerLines_);
+        return false;
+    }
+    int maxTop = static_cast<int>(viewerLines_.size()) - viewerBodyRows();
+    if (maxTop < 0) maxTop = 0;
+    if (viewTop_ < 0) viewTop_ = 0;
+    if (viewTop_ > maxTop) viewTop_ = maxTop;
+    return true;
+}
+
+void App::closeViewer() {
+    mode_ = Mode::Main;
+    viewTop_ = 0;
+    std::vector<std::string>().swap(viewerLines_);
+    std::string().swap(textDoc_.text);
+    textDoc_.encoding = TextEncoding::Utf8;
+    textDoc_.bytes = 0;
+    viewerName_.clear();
+    viewerPath_.clear();
+    message_.clear();
+    messageIsError_ = false;
+}
+
+void App::openViewer() {
+    if (selectedName(active_).empty()) return;
+    std::string path = selectedPath(active_);
+    TextReadResult r = loadTextDocument(path, lang_);
+    if (!r.ok) {
+        if (r.error == TextReadError::Binary) {
+            showError(T("Arquivo binario", "Binary file"), {r.message});
+        } else {
+            showError(T("Nao foi possivel abrir", "Could not open"), {r.message});
+        }
+        return;
+    }
+    textDoc_ = std::move(r.doc);
+    viewerName_ = selectedName(active_);
+    viewerPath_ = path;
+    viewTop_ = 0;
+    if (!refreshViewerLines()) {
+        std::vector<std::string>().swap(viewerLines_);
+        std::string().swap(textDoc_.text);
+        textDoc_.encoding = TextEncoding::Utf8;
+        textDoc_.bytes = 0;
+        viewerName_.clear();
+        viewerPath_.clear();
+        showError(T("Nao foi possivel abrir", "Could not open"),
+                  {T("O arquivo tem linhas demais para o leitor.",
+                     "The file has too many lines for the viewer.")});
+        return;
+    }
+    mode_ = Mode::Viewer;
+    message_.clear();
+    messageIsError_ = false;
+}
+
+bool App::handleViewer(Action a) {
+    int maxTop = static_cast<int>(viewerLines_.size()) - viewerBodyRows();
+    if (maxTop < 0) maxTop = 0;
+    int page = viewerBodyRows();
+    switch (a) {
+        case Action::Up:
+            if (viewTop_ > 0) --viewTop_;
+            return true;
+        case Action::Down:
+            if (viewTop_ < maxTop) ++viewTop_;
+            return true;
+        case Action::PageUp:
+            viewTop_ = std::max(0, viewTop_ - page);
+            return true;
+        case Action::PageDown:
+            viewTop_ = std::min(maxTop, viewTop_ + page);
+            return true;
+        case Action::Back:
+            closeViewer();
+            return true;
+        default:
+            return false;
+    }
 }
 
 void App::openRename() {
@@ -1208,11 +1307,22 @@ bool App::tick() {
         messageIsError_ = true;
         changed = true;
     }
+    if (mode_ == Mode::Viewer && pathutil::isUnder(viewerPath_, cfg_.externalPath)) {
+        closeViewer();
+        message_ = T("Cartao TF-2 removido. Leitor fechado.",
+                     "TF-2 card removed. Viewer closed.");
+        messageIsError_ = true;
+        changed = true;
+    }
     return changed;
 }
 
 void App::draw(Canvas& c) const {
     c.clear();
+    if (mode_ == Mode::Viewer) {
+        drawViewer(c);
+        return;
+    }
     drawMain(c);
     if (progress_.active) {
         drawProgress(c);
@@ -1559,4 +1669,68 @@ void App::drawProgress(Canvas& c) const {
                         "  (" + std::to_string(pct) + "%)";
     c.text(x + 2, y + 3, pathutil::fitRight(bytes, static_cast<size_t>(innerW)), ST_NONE, innerW);
     c.text(x + 2, y + 5, centerText(T("B Cancela", "B Cancel"), innerW), ST_YELLOW, innerW);
+}
+
+void App::drawViewer(Canvas& c) const {
+    int W = c.width();
+    int H = c.height();
+    int bodyRows = std::max(1, H - 2);
+    size_t total = viewerLines_.size();
+    int top = viewTop_;
+    if (top < 0) top = 0;
+    int maxTop = static_cast<int>(total) - bodyRows;
+    if (maxTop < 0) maxTop = 0;
+    if (top > maxTop) top = maxTop;
+
+    std::string status;
+    if (total <= 1) {
+        status = T("Linha 1/1", "Line 1/1");
+    } else {
+        int first = top + 1;
+        int last = std::min<int>(static_cast<int>(total), top + bodyRows);
+        if (first >= last) {
+            if (lang_ == Lang::En) status = "Line " + std::to_string(first) + " of " + std::to_string(total);
+            else status = "Linha " + std::to_string(first) + " de " + std::to_string(total);
+        } else if (lang_ == Lang::En) {
+            status = "Lines " + std::to_string(first) + "-" + std::to_string(last) +
+                     " of " + std::to_string(total);
+        } else {
+            status = "Linha " + std::to_string(first) + "-" + std::to_string(last) +
+                     " de " + std::to_string(total);
+        }
+    }
+    int sw = static_cast<int>(pathutil::displayWidth(status));
+    std::string title = std::string(T("Leitor: ", "Viewer: ")) + viewerName_;
+    c.fillRect(0, 0, W, 1, ' ', ST_INVERSE | ST_BOLD);
+    int titleW = W;
+    if (W > sw + 2) titleW = W - sw - 2;
+    c.text(0, 0, pathutil::fitRight(title, static_cast<size_t>(titleW)),
+           ST_INVERSE | ST_BOLD, titleW);
+    if (W > sw + 1) {
+        c.text(W - sw - 1, 0, status, ST_INVERSE | ST_BOLD, sw);
+    }
+
+    bool empty = viewerLines_.size() == 1 && viewerLines_[0].empty();
+    for (int r = 0; r < bodyRows; ++r) {
+        int y = 1 + r;
+        if (y >= H - 1) break;
+        if (empty) {
+            if (r == 0) {
+                c.text(0, y, pathutil::fitRight(T("(arquivo vazio)", "(empty file)"),
+                                                static_cast<size_t>(W)),
+                       ST_DIM, W);
+            }
+            continue;
+        }
+        int idx = top + r;
+        if (idx < static_cast<int>(total)) {
+            c.text(0, y, pathutil::fitRight(viewerLines_[idx], static_cast<size_t>(W)),
+                   ST_NONE, W);
+        }
+    }
+
+    std::string hints = T("Cima/Baixo rola  L1/R1 pagina  B Voltar",
+                          "Up/Down scroll  L1/R1 page  B Back");
+    c.fillRect(0, H - 1, W, 1, ' ', ST_INVERSE);
+    c.text(0, H - 1, pathutil::fitRight(hints, static_cast<size_t>(W)), ST_INVERSE, W);
 }

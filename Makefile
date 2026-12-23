@@ -8,7 +8,7 @@ SANFLAGS = -std=c++17 -O1 -g -Wall -Wextra -Wpedantic -Werror \
 QEMU ?= $(shell command -v qemu-arm-static 2>/dev/null)
 
 CORE = src/app.cpp src/canvas.cpp src/pathutil.cpp src/fsops.cpp src/policy.cpp \
-       src/keyboard.cpp src/input.cpp
+       src/keyboard.cpp src/input.cpp src/textview.cpp
 HEADERS = $(wildcard src/*.hpp)
 
 all: build/glosfiles

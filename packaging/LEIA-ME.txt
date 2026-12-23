@@ -1,4 +1,4 @@
-glosfiles para goodluckOS (R36S) - versao 1.2.0
+glosfiles para goodluckOS (R36S) - versao 1.3.0
 ==============================================================
 
 Este pacote instala sem rebuild do goodluckOS. Tambem existe o pacote
@@ -65,8 +65,8 @@ Observacoes:
   - Licenca: GPL-2.0-only. Copyright (C) 2026 Guilherme de Menezes Furtado.
     O texto completo esta em LICENSE. O patch do launcher derivado do
     goodluckOS e distribuido sob a mesma licenca.
-  - Se o repositorio estiver privado, o wget sem login nao funciona; baixe o zip
-    pelo navegador logado no GitHub e use o metodo do cartao SD (TF-1).
+  - O repositorio e publico, entao o wget sem login funciona quando o GitHub
+    esta acessivel; se nao, use o metodo do cartao SD (TF-1).
   - O instalador pode ser rodado como player ou root (via SSH). Como root,
     ele devolve os arquivos ao usuario player.
   - Em FAT32, chmod/chown podem ser ignorados; as permissoes vem da montagem.
@@ -82,13 +82,18 @@ Observacoes:
     packaging/goodluckos-applications-row.patch para aplicar no launcher e
     recompilar o sistema.
 
+Leitor de arquivos: pressione A em um arquivo de texto (UTF-8, UTF-16 com BOM
+ou ANSI/Windows-1252). Cima/Baixo rolam, L1/R1 pagina e B fecha; linhas
+longas quebram, binarios sao recusados e os limites sao 16 MB e 100.000 linhas
+visuais. Somente leitura.
+
 Controles:
   D-pad / stick analogico ........ move a selecao
-  A ............................... abre pasta / confirma
-  B ............................... volta para a pasta anterior / cancela
+  A ............................... abre pasta / le arquivo de texto / confirma
+  B ............................... volta / fecha o leitor / cancela
   X ............................... copia o item selecionado para o outro painel
   Y ............................... move o item selecionado para o outro painel
-  L1 / R1 (L / R) ................. pagina para cima / baixo; move o cursor ao digitar
+  L1 / R1 (L / R) ................. pagina para cima / baixo; rola o leitor; move o cursor ao digitar
   Select .......................... menu de locais (Home, ROMs, Saves, TF-2, Raiz)
   Start ........................... menu de acoes (Renomear, Nova pasta, Apagar, Idioma...)
 
@@ -99,5 +104,5 @@ Cuidados:
     /media/external. O resto do sistema pode ser navegado somente para leitura.
   - Se os botoes A e B estiverem invertidos no seu aparelho, acrescente
     --swap-ab ao final da linha COMMAND do atalho.
-  - Testado em PC e em ARM via emulacao; ainda falta validar no R36S real.
-    Veja REVISAO.md no repositorio para os riscos conhecidos.
+  - Testado em PC e em ARM via emulacao; o dono valida cada versao no R36S
+    fisico. Veja REVISAO.md para o status e os riscos conhecidos.

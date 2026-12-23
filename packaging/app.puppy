@@ -9,5 +9,5 @@ NAME=glosfiles
 DESCRIPTION=Browse and manage files with the gamepad
 COMMAND=./glosfiles
 ICON=icon.png
-VERSION=1.2.0
+VERSION=1.3.0
 TERMINAL=1

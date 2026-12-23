@@ -1,4 +1,4 @@
-glosfiles for goodluckOS (R36S) - version 1.2.0
+glosfiles for goodluckOS (R36S) - version 1.3.0
 ===================================================
 
 This package installs without rebuilding goodluckOS. There is also the
@@ -70,8 +70,8 @@ Notes:
   - License: GPL-2.0-only. Copyright (C) 2026 Guilherme de Menezes Furtado.
     The full license text is in LICENSE. The launcher patch derived from
     goodluckOS is distributed under the same license.
-  - If the repository is private, unauthenticated wget does not work; download
-    the zip in a logged-in browser and use the SD card method (TF-1).
+  - The repository is public, so unauthenticated wget works when GitHub is
+    reachable; if not, use the SD card method (TF-1).
   - The installer can run as player or root (over SSH). As root, it gives the
     installed files back to the player user.
   - On FAT32, chmod/chown may be ignored; permissions come from how it is
@@ -88,13 +88,17 @@ Notes:
     packaging/goodluckos-applications-row.patch to apply to the launcher and
     rebuild the system.
 
+File viewer: press A on a text file (UTF-8, UTF-16 with BOM or ANSI/Windows-1252).
+Up/Down scroll, L1/R1 page and B closes; long lines wrap, binary files are
+refused and the limits are 16 MB and 100,000 visual lines. It is read-only.
+
 Controls:
   D-pad / analog stick ........... moves the selection
-  A ............................... opens folder / confirms
-  B ............................... goes back to previous folder / cancels
+  A ............................... opens folder / reads text file / confirms
+  B ............................... goes back / closes viewer / cancels
   X ............................... copies the selected item to the other panel
   Y ............................... moves the selected item to the other panel
-  L1 / R1 (L / R) ................. page up / down; moves the text cursor while typing
+  L1 / R1 (L / R) ................. page up / down; scrolls viewer; moves text cursor while typing
   Select .......................... places menu (Home, ROMs, Saves, TF-2, Root)
   Start ........................... actions menu (Rename, New folder, Delete, Language...)
 
@@ -105,5 +109,5 @@ Cautions:
     /media/external. The rest of the system can be browsed read-only.
   - If the A and B buttons are swapped on your device, add --swap-ab to the end
     of the shortcut's COMMAND line.
-  - Tested on PC and on ARM under emulation; still needs validation on a real
-    R36S. See REVISAO.md in the repository for known risks.
+  - Tested on PC and on ARM under emulation; the owner validates each version
+    on the physical R36S. See REVISAO.md for the status and known risks.

@@ -7,7 +7,7 @@ goodluckOS**. A interface tem **português e inglês no mesmo binário**; não h
 para baixar nem segunda cópia do executável.
 
 - Repositório: <https://github.com/Walrusbane524/glosfiles>
-- Versão atual: **1.2.0**
+- Versão atual: **1.3.0**
 - English version: [README.md](README.md)
 - Revisão de código e riscos conhecidos: [REVISAO.md](REVISAO.md)
 - Licença: **GPL-2.0-only** ([LICENSE](LICENSE))
@@ -50,7 +50,7 @@ NAME=glosfiles
 DESCRIPTION=Browse and manage files with the gamepad
 COMMAND=./glosfiles
 ICON=icon.png
-VERSION=1.2.0
+VERSION=1.3.0
 TERMINAL=1
 ```
 
@@ -138,9 +138,8 @@ Depois de qualquer uma das opções, abra o menu do Puppy de novo (ou reinicie o
 entre em **Applications > glosfiles**. O instalador confere o SHA-256 do
 binário antes de copiar.
 
-> Enquanto o repositório estiver privado, o download sem login (como o `wget` da Opção C)
-> não funciona. Baixe o zip pela página de Releases no navegador autenticado e use a Opção A
-> ou B.
+> O repositório é público, então o `wget` sem login (Opção C) funciona quando o GitHub está
+> acessível.
 
 O campo `TERMINAL=1` faz o Puppy entregar o `/dev/tty1` ao app pelo `appctl`, como nos outros
 apps de terminal do goodluckOS.
@@ -178,11 +177,11 @@ maior e acabava cortado em cima e embaixo.
 | Ação | Gamepad | Teclado (testes no PC) |
 | :--- | :--- | :--- |
 | Mover seleção | D-pad / stick esquerdo | Setas |
-| Abrir pasta / confirmar | A (físico) | Enter |
-| Voltar / cancelar | B (físico) | Esc |
+| Abrir pasta / ler arquivo de texto / confirmar | A (físico) | Enter |
+| Voltar / fechar leitor / cancelar | B (físico) | Esc |
 | Copiar selecionado para o outro painel | X | X |
 | Mover selecionado para o outro painel | Y | Y |
-| Página anterior / próxima; mover o cursor no texto ao digitar | L1 / R1 (L / R) | Page Up / Page Down |
+| Página anterior / próxima; rolar o leitor; mover o cursor no texto ao digitar | L1 / R1 (L / R) | Page Up / Page Down |
 | Menu de locais | Select | Tab |
 | Menu de ações / sair | Start | M |
 
@@ -235,6 +234,25 @@ rotação para `Apps`), mas o launcher recompilado não foi executado neste ambi
 - Nomes inválidos são recusados com aviso: vazio, `.`, `..`, `/`, caracteres de controle e, em
   FAT/exFAT, `<>:"/\|?*`, ponto final e espaços nas pontas.
 
+### Leitor de arquivos
+
+Pressione **A** em um arquivo para abrir o leitor de texto somente leitura embutido. Ele não
+altera o arquivo.
+
+- Lê texto que o Notepad conseguiria exibir: UTF-8 (com ou sem BOM), UTF-16 LE/BE (com BOM e
+  também texto ASCII em UTF-16 sem BOM) e ANSI/Windows-1252. Bytes UTF-8 inválidos depois de um
+  BOM UTF-8 viram `?`; caracteres de controle são neutralizados para o terminal.
+- Arquivos binários (bytes NUL ou muitos caracteres de controle) são recusados com mensagem de
+  erro.
+- CRLF e CR isolado viram LF; TAB expande para quatro espaços; linhas longas quebram na largura
+  do terminal (80 ou 60 colunas), preservando parágrafos e quebrando palavras longas.
+- **Cima/Baixo** rolam uma linha; **L1/R1** (Page Up / Page Down) rolam uma página; **B** fecha o
+  leitor e volta para o painel com a mesma seleção. O título mostra o nome do arquivo e a faixa de
+  linhas; arquivos vazios mostram `(arquivo vazio)`.
+- Arquivos de até **16 MB** e **100.000 linhas visuais** são suportados; arquivos maiores são
+  recusados para não carregar memória demais. O leitor é somente leitura: não há edição nem
+  gravação.
+
 ## O que o app faz
 
 - Dois painéis (A e B) com nome, tipo (`D` pasta, `F` arquivo, `L` link, `?` outro), tamanho, data
@@ -247,6 +265,8 @@ rotação para `Apps`), mas o launcher recompilado não foi executado neste ambi
   mensagem verde/vermelha de uma ação aparece no mesmo lugar e, ao mexer a seleção, os dados do
   item voltam.
 - Operações de copiar, mover, apagar (com confirmação), renomear e criar pasta.
+- Leitor de texto somente leitura aberto com **A** em um arquivo de texto legível; binários são
+  recusados com mensagem clara.
 - Atalhos para Home, ROMs, Saves e Estados do RetroArch, cartão TF-2 (quando montado) e raiz do
   sistema (somente leitura).
 - Cópia com verificação de espaço, arquivo temporário oculto de nome curto, `fsync` e troca
@@ -382,7 +402,8 @@ README.md       documentação em inglês; README.pt-BR.md é a versão em portu
 - **Não foi testado em um R36S físico.** A validação foi feita no servidor (nativo e com
   AddressSanitizer/UBSan) e com o binário armhf sob QEMU. Ainda precisam de confirmação no
   hardware: leitura do gamepad real, fonte/cores no console 640x480, montagem e remoção real do
-  TF-2 e velocidade de cópia em cartões SD.
+  TF-2 e velocidade de cópia em cartões SD. O dono valida cada versão no R36S físico e registra o
+  resultado no [REVISAO.md](REVISAO.md); a versão 1.3.0 aguarda essa conferência.
 - O instalador foi testado em pastas temporárias com `sh`, `dash` e BusyBox `sh` (este último
   automatizado em `make test-busybox` e no CI), não em uma partição FAT32 real do console. Em
   FAT32, `chmod`/`chown` podem não ter efeito; as permissões vêm da montagem da HOME.
@@ -395,7 +416,11 @@ README.md       documentação em inglês; README.pt-BR.md é a versão em portu
   pasta de destino. Uma cópia interrompida por queda de energia também pode deixá-lo; ele não
   substitui o arquivo final.
 - Não há lixeira, seleção múltipla, área de transferência persistente, extração de arquivos,
-  visualização/edição de conteúdo nem progresso ao apagar pastas.
+  edição de conteúdo nem progresso ao apagar pastas.
+- O leitor de arquivos é somente leitura e limitado a 16 MB e 100.000 linhas visuais. A detecção
+  de binário é heurística (bytes NUL ou mais de 10% de caracteres de controle, incluindo C1);
+  UTF-16 sem BOM só é reconhecido para texto parecido com ASCII, e a largura de tela conta
+  caracteres UTF-8, não colunas de CJK/emoji.
 - Nomes reservados do Windows/FAT (`CON`, `NUL`, `COM1` etc.) não são bloqueados.
 - A proteção contra links simbólicos usa `realpath` e operações sem seguir links; não há
   isolamento contra um atacante local que altere pastas exatamente entre a checagem e a operação.
@@ -407,12 +432,16 @@ README.md       documentação em inglês; README.pt-BR.md é a versão em portu
 
 ## Registro
 
-- **Melhorias pós-1.2.0 (2026-12-23, issues #1, #2 e #3, licença):** L1/R1 movem o cursor do
-  texto ao renomear ou criar pasta; o cursor de texto pisca durante a edição; o launcher e o App
-  Installer mostram o app como `glosfiles` com a descrição em inglês `Browse and manage files
-  with the gamepad`, e o instalador clássico migra a entrada antiga `Explorador de Arquivos`; o
-  projeto passou a ser licenciado sob GPL-2.0-only (`LICENSE` nos dois pacotes, avisos SPDX e
-  aviso GPLv2 no patch opcional do launcher).
+- **1.3.0 (2026-12-23):** leitor de arquivos de texto somente leitura embutido: **A** em um
+  arquivo de texto abre em tela cheia com suporte a UTF-8, UTF-16 (BOM) e ANSI/Windows-1252,
+  recusa de binários, quebra de linhas, expansão de TAB, rolagem por linha/página, textos PT/EN,
+  limite de 16 MB e 100.000 linhas visuais. Inclui as mudanças pós-1.2.0: L1/R1 movem o cursor
+  do texto ao renomear ou criar pasta; o cursor de texto pisca durante a edição; o launcher e o
+  App Installer mostram o
+  app como `glosfiles` com a descrição em inglês `Browse and manage files with the gamepad`; o
+  instalador clássico migra a entrada antiga `Explorador de Arquivos`; o projeto é licenciado sob
+  GPL-2.0-only (`LICENSE` nos pacotes, avisos SPDX e aviso GPLv2 no patch opcional do launcher);
+  job ARM do CI fixado no Ubuntu 24.04.
 - **1.2.0 (2026-12-22):** feedback do uso real no R36S. Nome selecionado rola como letreiro
   quando não cabe (sem perder linhas da lista); linha de ociosidade mostra tipo, tamanho e data
   do item; interface em português e inglês no mesmo binário, com troca no menu Start, `--lang`,

@@ -27,6 +27,7 @@
 #include "../src/keyboard.hpp"
 #include "../src/pathutil.hpp"
 #include "../src/policy.hpp"
+#include "../src/textview.hpp"
 
 namespace fs = std::filesystem;
 
@@ -1046,11 +1047,19 @@ static void testAppNavigation() {
     app.handle(Action::Left);
     CHECK_EQ(app.activePanel(), 0);
 
-    // Ok em arquivo so avisa; Ok em pasta entra; Back volta selecionando a pasta
+    // Ok em arquivo de texto abre o leitor; Back volta ao painel; Ok em pasta entra.
     CHECK(app.selectByName(0, "beta.txt"));
     app.handle(Action::Ok);
+    CHECK_EQ(app.mode(), App::Mode::Viewer);
+    Canvas view(80, 30);
+    app.draw(view);
+    auto viewLines = view.plain();
+    CHECK(viewLines[0].find("Leitor: beta.txt") != std::string::npos);
+    CHECK(viewLines[1].find("b") != std::string::npos);
+    app.handle(Action::Back);
+    CHECK_EQ(app.mode(), App::Mode::Main);
     CHECK_EQ(app.panelPath(0), home);
-    CHECK(app.message().find("Use X") != std::string::npos);
+    CHECK_EQ(app.selectedName(0), std::string("beta.txt"));
     CHECK(app.selectByName(0, "alpha_dir"));
     app.handle(Action::Ok);
     CHECK_EQ(app.panelPath(0), home + "/alpha_dir");
@@ -1554,6 +1563,21 @@ static void testAppTf2Safety() {
         CHECK_EQ(app.mode(), App::Mode::Main);
         CHECK(!pathExists(external + "/sem-cartao"));
     }
+
+    // Leitor aberto no TF-2 e fechado quando o cartao some.
+    mounted = true;
+    {
+        App app(cfg);
+        app.setTerminalSize(80, 30);
+        CHECK(app.selectByName(0, "jogo.txt"));
+        app.handle(Action::Ok);
+        CHECK_EQ(app.mode(), App::Mode::Viewer);
+        mounted = false;
+        CHECK(app.tick());
+        CHECK_EQ(app.mode(), App::Mode::Main);
+        CHECK_EQ(app.panelPath(0), home);
+        CHECK(app.message().find("Leitor fechado") != std::string::npos);
+    }
 }
 
 
@@ -1816,7 +1840,7 @@ static void testAppEnglishAndToggle() {
     std::string hpall;
     for (const auto& l : hpl) hpall += l + "\n";
     CHECK(hpall.find("Controls:") != std::string::npos);
-    CHECK(hpall.find("A  open folder / confirm") != std::string::npos);
+    CHECK(hpall.find("A  open folder / read text file / confirm") != std::string::npos);
     CHECK(hpall.find("A Continue") != std::string::npos);
     app.handle(Action::Ok);
 
@@ -2023,6 +2047,364 @@ static void testAppKeyboardCaretAndBlink() {
     app.handle(Action::Back);
 }
 
+
+static void testTextViewDecoding() {
+    // UTF-8 com CRLF, tabulacao e acentos: normaliza fim de linha e expande TAB.
+    {
+        TextReadResult r = decodeTextBuffer("\xC3\xA9\tlinha\r\nsegunda\rterceira\n", Lang::Pt);
+        CHECK(r.ok);
+        CHECK(r.doc.encoding == TextEncoding::Utf8);
+        CHECK_EQ(r.doc.text, std::string("\xC3\xA9    linha\nsegunda\nterceira\n"));
+    }
+    // BOM UTF-8 e removido; byte invalido vira '?'.
+    {
+        TextReadResult r = decodeTextBuffer("\xEF\xBB\xBFola", Lang::Pt);
+        CHECK(r.ok);
+        CHECK(r.doc.encoding == TextEncoding::Utf8Bom);
+        CHECK_EQ(r.doc.text, std::string("ola"));
+        r = decodeTextBuffer("\xEF\xBB\xBFok\xFF", Lang::Pt);
+        CHECK(r.ok);
+        CHECK_EQ(r.doc.text, std::string("ok?"));
+    }
+    // UTF-16 LE/BE com BOM, incluindo acento e par substituto (emoji).
+    {
+        std::string le = std::string("\xFF\xFE" "O\0l\0\xE1\0\n\0\x3D\xD8\0\xDE", 14);
+        TextReadResult r = decodeTextBuffer(le, Lang::Pt);
+        CHECK(r.ok);
+        CHECK(r.doc.encoding == TextEncoding::Utf16Le);
+        CHECK_EQ(r.doc.text, std::string("Ol\xC3\xA1\n\xF0\x9F\x98\x80"));
+        std::string be = std::string("\xFE\xFF" "\0O\0l\0\xE1\0\n\xD8\x3D\xDE\0", 14);
+        r = decodeTextBuffer(be, Lang::Pt);
+        CHECK(r.ok);
+        CHECK(r.doc.encoding == TextEncoding::Utf16Be);
+        CHECK_EQ(r.doc.text, std::string("Ol\xC3\xA1\n\xF0\x9F\x98\x80"));
+    }
+    // UTF-16 sem BOM em texto ASCII e reconhecido pelo padrao dos NULs.
+    {
+        TextReadResult r = decodeTextBuffer(std::string("O\0l\0a\0", 6), Lang::Pt);
+        CHECK(r.ok);
+        CHECK(r.doc.encoding == TextEncoding::Utf16Le);
+        CHECK_EQ(r.doc.text, std::string("Ola"));
+        r = decodeTextBuffer(std::string("\0O\0l\0a", 6), Lang::Pt);
+        CHECK(r.ok);
+        CHECK(r.doc.encoding == TextEncoding::Utf16Be);
+        CHECK_EQ(r.doc.text, std::string("Ola"));
+        // Surrogate solto vira '?', sem gerar UTF-8 invalido.
+        r = decodeTextBuffer(std::string("\xFF\xFE\x3D\xD8" "A\0", 6), Lang::Pt);
+        CHECK(r.ok);
+        CHECK_EQ(r.doc.text, std::string("?A"));
+    }
+    // ANSI/Windows-1252: acentos e pontuacao tipografica viram UTF-8.
+    {
+        TextReadResult r = decodeTextBuffer("a\xE7\xE3o \x93ok\x94 \x81", Lang::Pt);
+        CHECK(r.ok);
+        CHECK(r.doc.encoding == TextEncoding::Latin1);
+        CHECK_EQ(r.doc.text, std::string("a\xC3\xA7\xC3\xA3o \xE2\x80\x9Cok\xE2\x80\x9D ?"));
+    }
+    // Controles C0 e ESC sao neutralizados (em texto longo o bastante para nao ser binario).
+    {
+        TextReadResult r = decodeTextBuffer("a\x1B[31mb texto normal", Lang::Pt);
+        CHECK(r.ok);
+        CHECK_EQ(r.doc.text, std::string("a?[31mb texto normal"));
+    }
+    // Binarios: NUL ou muitos controles sao recusados com mensagem localizada.
+    {
+        TextReadResult r = decodeTextBuffer(std::string("abc\0def", 7), Lang::Pt);
+        CHECK(!r.ok);
+        CHECK(r.error == TextReadError::Binary);
+        CHECK(r.message.find("binario") != std::string::npos);
+        r = decodeTextBuffer(std::string("\xEF\xBB\xBF" "abc\0def\x01\x02", 11), Lang::Pt);
+        CHECK(!r.ok);
+        CHECK(r.error == TextReadError::Binary);
+        r = decodeTextBuffer(std::string("abc\0def", 7), Lang::En);
+        CHECK(!r.ok);
+        CHECK(r.error == TextReadError::Binary);
+        CHECK(r.message.find("binary") != std::string::npos);
+        r = decodeTextBuffer("\x01\x02\x03\x04\x05", Lang::Pt);
+        CHECK(!r.ok);
+        CHECK(r.error == TextReadError::Binary);
+        r = decodeTextBuffer(std::string(100, '\f'), Lang::Pt);
+        CHECK(!r.ok);
+        CHECK(r.error == TextReadError::Binary);
+        std::string c1;
+        for (int i = 0; i < 50; ++i) c1 += "\xC2\x81";
+        r = decodeTextBuffer(c1, Lang::Pt);
+        CHECK(!r.ok);
+        CHECK(r.error == TextReadError::Binary);
+        r = decodeTextBuffer("\xEF\xBB\xBF" + c1, Lang::Pt);
+        CHECK(!r.ok);
+        CHECK(r.error == TextReadError::Binary);
+    }
+    // Arquivo vazio e texto valido.
+    {
+        TextReadResult r = decodeTextBuffer("", Lang::Pt);
+        CHECK(r.ok);
+        CHECK(r.doc.text.empty());
+        auto lines = wrapTextDocument(r.doc.text, 10);
+        CHECK_EQ(lines.size(), static_cast<size_t>(1));
+        CHECK_EQ(lines[0], std::string(""));
+    }
+    // Quebra de linha por palavras, sem perder texto e respeitando a largura.
+    {
+        auto lines = wrapTextDocument("uma linha longa com palavras\n\nsegunda linha", 10);
+        CHECK_EQ(lines.size(), static_cast<size_t>(6));
+        CHECK_EQ(lines[0], std::string("uma linha"));
+        CHECK_EQ(lines[1], std::string("longa com"));
+        CHECK_EQ(lines[2], std::string("palavras"));
+        CHECK_EQ(lines[3], std::string(""));
+        CHECK_EQ(lines[4], std::string("segunda"));
+        CHECK_EQ(lines[5], std::string("linha"));
+        for (const auto& l : lines) CHECK(pathutil::displayWidth(l) <= 10);
+        auto edge = wrapTextDocument("hello world", 5);
+        CHECK_EQ(edge.size(), static_cast<size_t>(2));
+        CHECK_EQ(edge[0], std::string("hello"));
+        CHECK_EQ(edge[1], std::string("world"));
+        bool tooMany = false;
+        auto limited = wrapTextDocument("a\nb\nc\nd\n", 10, &tooMany, 3);
+        CHECK(tooMany);
+        CHECK(limited.size() == static_cast<size_t>(3));
+        std::string manyNewlines(100001, '\n');
+        auto bigLines = wrapTextDocument(manyNewlines, 80, &tooMany);
+        CHECK(tooMany);
+        CHECK(bigLines.size() <= kMaxViewLines);
+        auto hard = wrapTextDocument("abcdefghij", 4);
+        CHECK_EQ(hard.size(), static_cast<size_t>(3));
+        CHECK_EQ(hard[0], std::string("abcd"));
+        CHECK_EQ(hard[1], std::string("efgh"));
+        CHECK_EQ(hard[2], std::string("ij"));
+        auto utf = wrapTextDocument("a\xC3\xA7\xC3\xA3o longa", 6);
+        CHECK_EQ(utf[0], std::string("a\xC3\xA7\xC3\xA3o"));
+        CHECK_EQ(utf[1], std::string("longa"));
+    }
+    // Leitura de arquivo: texto, vazio, binario, inexistente, pasta, symlink e grande demais.
+    TempDir t;
+    writeFile(t.path + "/texto.txt", "linha 1\nlinha 2\n");
+    writeFile(t.path + "/bin.bin", std::string("\x7F" "ELF\x00\x01", 6));
+    writeFile(t.path + "/vazio.txt", "");
+    writeFile(t.path + "/ansi.txt", "caf\xE9");
+    CHECK_EQ(symlink("texto.txt", (t.path + "/link.txt").c_str()), 0);
+    fs::create_directories(t.path + "/pasta");
+
+    TextReadResult r = loadTextDocument(t.path + "/texto.txt", Lang::Pt);
+    CHECK(r.ok);
+    CHECK_EQ(r.doc.text, std::string("linha 1\nlinha 2\n"));
+    CHECK_EQ(r.doc.bytes, static_cast<uint64_t>(16));
+    r = loadTextDocument(t.path + "/vazio.txt", Lang::Pt);
+    CHECK(r.ok);
+    CHECK(r.doc.text.empty());
+    r = loadTextDocument(t.path + "/ansi.txt", Lang::Pt);
+    CHECK(r.ok);
+    CHECK_EQ(r.doc.text, std::string("caf\xC3\xA9"));
+    r = loadTextDocument(t.path + "/link.txt", Lang::Pt);
+    CHECK(r.ok);
+    CHECK_EQ(r.doc.text, std::string("linha 1\nlinha 2\n"));
+    r = loadTextDocument(t.path + "/bin.bin", Lang::Pt);
+    CHECK(!r.ok);
+    CHECK(r.error == TextReadError::Binary);
+    r = loadTextDocument(t.path + "/naoexiste.txt", Lang::Pt);
+    CHECK(!r.ok);
+    CHECK(r.error == TextReadError::Open);
+    CHECK(!r.message.empty());
+    writeFile(t.path + "/muitas.txt", std::string(100001, '\n'));
+    r = loadTextDocument(t.path + "/muitas.txt", Lang::Pt);
+    CHECK(r.ok);
+    bool wrapTooMany = false;
+    auto wrappedMany = wrapTextDocument(r.doc.text, 80, &wrapTooMany);
+    CHECK(wrapTooMany);
+    CHECK(wrappedMany.size() <= kMaxViewLines);
+    r = loadTextDocument(t.path + "/pasta", Lang::Pt);
+    CHECK(!r.ok);
+    CHECK(r.error == TextReadError::NotRegular);
+    r = loadTextDocument(t.path + "/pasta", Lang::En);
+    CHECK(!r.ok);
+    CHECK(r.error == TextReadError::NotRegular);
+    CHECK(r.message.find("regular") != std::string::npos);
+
+    std::string grande = t.path + "/grande.txt";
+    {
+        int fd = open(grande.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0644);
+        CHECK(fd >= 0);
+        if (fd >= 0) {
+            CHECK_EQ(truncate(grande.c_str(), static_cast<off_t>(kMaxTextViewBytes + 1)), 0);
+            close(fd);
+        }
+    }
+    r = loadTextDocument(grande, Lang::Pt);
+    CHECK(!r.ok);
+    CHECK(r.error == TextReadError::TooLarge);
+    r = loadTextDocument(grande, Lang::En);
+    CHECK(!r.ok);
+    CHECK(r.error == TextReadError::TooLarge);
+    CHECK(r.message.find("large") != std::string::npos);
+}
+
+static void testAppFileViewer() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    std::string other = t.path + "/other";
+    std::string notas;
+    for (int i = 1; i <= 40; ++i) {
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "linha %02d\n", i);
+        notas += buf;
+    }
+    writeFile(home + "/notas.txt", notas);
+    writeFile(home + "/binario.bin", std::string("abc\0xyz", 7));
+    writeFile(home + "/vazio.txt", "");
+    writeFile(home + "/ansi.txt", "caf\xE9\n");
+    writeFile(home + "/utf16.txt", std::string("\xFF\xFE" "O\0l\0\xE1\0\n\0", 10));
+    writeFile(home + "/muitas.txt", std::string(kMaxViewLines + 1, '\n'));
+    fs::create_directories(other);
+    std::string grande = home + "/grande.txt";
+    {
+        int fd = open(grande.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0644);
+        CHECK(fd >= 0);
+        if (fd >= 0) {
+            CHECK_EQ(truncate(grande.c_str(), static_cast<off_t>(kMaxTextViewBytes + 1)), 0);
+            close(fd);
+        }
+    }
+
+    App app(baseCfg(home, other, {home, other}));
+    app.setTerminalSize(80, 30);
+
+    // Abre pelo A, mostra titulo, conteudo e dicas; B volta sem mudar a selecao.
+    CHECK(app.selectByName(0, "notas.txt"));
+    CHECK(app.handle(Action::Ok));
+    CHECK_EQ(app.mode(), App::Mode::Viewer);
+    CHECK_EQ(app.viewerTop(), 0);
+    Canvas v(80, 30);
+    app.draw(v);
+    auto lines = v.plain();
+    for (const auto& l : lines) CHECK_EQ(pathutil::displayWidth(l), static_cast<size_t>(80));
+    CHECK(lines[0].find("Leitor: notas.txt") != std::string::npos);
+    CHECK(lines[0].find("Linha 1-28 de 40") != std::string::npos);
+    CHECK(lines[1].find("linha 01") != std::string::npos);
+    CHECK(lines[2].find("linha 02") != std::string::npos);
+    CHECK(lines[29].find("B Voltar") != std::string::npos);
+
+    // Rola linha a linha e pagina com L1/R1; nos limites fica parado.
+    CHECK(app.handle(Action::Down));
+    CHECK_EQ(app.viewerTop(), 1);
+    app.draw(v);
+    lines = v.plain();
+    CHECK(lines[1].find("linha 02") != std::string::npos);
+    CHECK(app.handle(Action::PageDown));
+    CHECK_EQ(app.viewerTop(), 12);
+    app.draw(v);
+    lines = v.plain();
+    CHECK(lines[0].find("Linha 13-40 de 40") != std::string::npos);
+    CHECK(lines[1].find("linha 13") != std::string::npos);
+    app.handle(Action::Down);
+    CHECK_EQ(app.viewerTop(), 12);
+    app.handle(Action::PageUp);
+    CHECK_EQ(app.viewerTop(), 0);
+    app.handle(Action::Up);
+    CHECK_EQ(app.viewerTop(), 0);
+
+    // Redimensiona para 60x20: re-quebra o texto e o topo continua valido.
+    app.setTerminalSize(60, 20);
+    Canvas small(60, 20);
+    app.draw(small);
+    auto sl = small.plain();
+    for (const auto& l : sl) CHECK_EQ(pathutil::displayWidth(l), static_cast<size_t>(60));
+    CHECK(sl[0].find("Linha 1-18 de 40") != std::string::npos);
+    CHECK(sl[1].find("linha 01") != std::string::npos);
+    CHECK(sl[19].find("B Voltar") != std::string::npos);
+    app.handle(Action::PageDown);
+    CHECK(sl.size() == static_cast<size_t>(20));
+    app.setTerminalSize(80, 30);
+    app.handle(Action::PageUp);
+
+    CHECK(app.handle(Action::Back));
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK_EQ(app.selectedName(0), std::string("notas.txt"));
+    CHECK(app.message().empty());
+
+    // Binario, grande demais e erro de abertura viram mensagem, sem entrar no leitor.
+    CHECK(app.selectByName(0, "binario.bin"));
+    CHECK(app.handle(Action::Ok));
+    CHECK_EQ(app.mode(), App::Mode::Message);
+    CHECK_EQ(app.messageTitle(), std::string("Arquivo binario"));
+    CHECK(!app.messageLines().empty());
+    app.handle(Action::Ok);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK(app.selectByName(0, "grande.txt"));
+    CHECK(app.handle(Action::Ok));
+    CHECK_EQ(app.mode(), App::Mode::Message);
+    CHECK_EQ(app.messageTitle(), std::string("Nao foi possivel abrir"));
+    CHECK(!app.messageLines().empty());
+    app.handle(Action::Ok);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK(app.selectByName(0, "muitas.txt"));
+    CHECK(app.handle(Action::Ok));
+    CHECK_EQ(app.mode(), App::Mode::Message);
+    CHECK_EQ(app.messageTitle(), std::string("Nao foi possivel abrir"));
+    CHECK(app.messageLines()[0].find("linhas demais") != std::string::npos);
+    app.handle(Action::Ok);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+
+    // Vazio, ANSI e UTF-16 sao exibidos corretamente.
+    CHECK(app.selectByName(0, "vazio.txt"));
+    app.handle(Action::Ok);
+    CHECK_EQ(app.mode(), App::Mode::Viewer);
+    app.draw(v);
+    lines = v.plain();
+    CHECK(lines[0].find("Linha 1/1") != std::string::npos);
+    CHECK(lines[1].find("(arquivo vazio)") != std::string::npos);
+    app.handle(Action::Back);
+
+    CHECK(app.selectByName(0, "ansi.txt"));
+    app.handle(Action::Ok);
+    app.draw(v);
+    lines = v.plain();
+    CHECK(lines[1].find("caf\xC3\xA9") != std::string::npos);
+    app.handle(Action::Back);
+
+    CHECK(app.selectByName(0, "utf16.txt"));
+    app.handle(Action::Ok);
+    app.draw(v);
+    lines = v.plain();
+    CHECK(lines[1].find("Ol\xC3\xA1") != std::string::npos);
+    app.handle(Action::Back);
+
+    // Linha longa e quebrada para caber na largura (inclusive 60x20).
+    writeFile(home + "/longa.txt", std::string(100, 'x') + " fim\n");
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Mostrar ocultos: nao"));  // forca atualizar painel
+    CHECK(app.selectByName(0, "longa.txt"));
+    app.handle(Action::Ok);
+    CHECK_EQ(app.mode(), App::Mode::Viewer);
+    app.setTerminalSize(60, 20);
+    Canvas w60(60, 20);
+    app.draw(w60);
+    for (const auto& l : w60.plain()) CHECK_EQ(pathutil::displayWidth(l), static_cast<size_t>(60));
+    app.setTerminalSize(80, 30);
+    app.handle(Action::Back);
+
+    // Ingles: titulos, dicas e erro de binario sem texto em portugues.
+    AppConfig en = baseCfg(home, other, {home, other});
+    en.lang = Lang::En;
+    App enApp(en);
+    enApp.setTerminalSize(80, 30);
+    CHECK(enApp.selectByName(0, "notas.txt"));
+    enApp.handle(Action::Ok);
+    CHECK_EQ(enApp.mode(), App::Mode::Viewer);
+    Canvas ev(80, 30);
+    enApp.draw(ev);
+    auto el = ev.plain();
+    CHECK(el[0].find("Viewer: notas.txt") != std::string::npos);
+    CHECK(el[0].find("Lines 1-28 of 40") != std::string::npos);
+    CHECK(el[29].find("B Back") != std::string::npos);
+    enApp.handle(Action::Back);
+    CHECK(enApp.selectByName(0, "binario.bin"));
+    enApp.handle(Action::Ok);
+    CHECK_EQ(enApp.mode(), App::Mode::Message);
+    CHECK_EQ(enApp.messageTitle(), std::string("Binary file"));
+    CHECK(enApp.messageLines()[0].find("binary") != std::string::npos);
+    CHECK(enApp.messageLines()[0].find("binario") == std::string::npos);
+}
+
 int main() {
     runTest("pathutil", testPathutil);
     runTest("canvas", testCanvas);
@@ -2046,6 +2428,8 @@ int main() {
     runTest("app: letreiro do selecionado e linha de ociosidade", testAppMarqueeAndIdle);
     runTest("app: ingles e troca de idioma", testAppEnglishAndToggle);
     runTest("app: cursor do teclado com L1/R1 e piscar", testAppKeyboardCaretAndBlink);
+    runTest("texto: deteccao, decodificacao e quebra de linhas", testTextViewDecoding);
+    runTest("app: leitor de arquivos de texto", testAppFileViewer);
     std::cout << "\n" << (g_checks - g_failures) << "/" << g_checks << " verificacoes passaram\n";
     if (g_failures) {
         std::cout << g_failures << " falharam\n";

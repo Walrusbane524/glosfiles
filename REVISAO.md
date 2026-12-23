@@ -1,4 +1,4 @@
-# Revisão do glosfiles 1.2.0
+# Revisão do glosfiles 1.3.0
 
 Revisão feita em 2026-12-22 sobre o código inicial 1.0.0, confrontando-o com a especificação
 do explorador de arquivos e com o funcionamento real do goodluckOS (Puppy, `appctl`, HOME em
@@ -263,4 +263,45 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   `git apply --check` continua aceitando o patch contra a `main` do goodluckOS.
 - **Verificacao:** `make verify-all` com Zig 0.17.1 e `qemu-arm-static` 8.2.2; conferido tambem
   que os dois zips contem `LICENSE` com o mesmo conteudo da raiz e que o leitor real aceita o zip
-  com 4 arquivos. O repositorio continua privado ate o dono decidir torna-lo publico.
+  com 4 arquivos. O repositorio foi tornado publico pelo dono em 2026-12-23.
+
+## 1.3.0 - leitor de arquivos de texto (2026-12-23)
+
+- **Entrega:** novo modulo `src/textview.hpp`/`src/textview.cpp` e `App::Mode::Viewer`. Pressionar
+  **A** em um arquivo regular (ou symlink para arquivo regular) abre o leitor em tela cheia;
+  **Cima/Baixo** rolam uma linha, **L1/R1** (`Action::PageUp`/`PageDown`) rolam uma pagina e
+  **B** fecha voltando ao painel com a mesma selecao. O titulo mostra `Leitor:`/`Viewer:` e a
+  faixa de linhas; o rodape mostra as dicas; arquivo vazio mostra `(arquivo vazio)`/`(empty
+  file)`. O redimensionamento re-quebra o texto; se o TF-2 for removido com o leitor aberto, o
+  leitor fecha e o painel volta para Home.
+- **Formatos:** UTF-8 com ou sem BOM, UTF-16 LE/BE com BOM (e texto ASCII em UTF-16 sem BOM por
+  heuristica de NULs), ANSI/Windows-1252 quando o arquivo nao e UTF-8 valido; CRLF e CR viram LF,
+  TAB vira 4 espacos, controles C0/C1/ESC sao neutralizados (`?`), bytes invalidos em UTF-8 com
+  BOM viram `?`. Binarios com NUL ou mais de 10% de caracteres de controle (incluindo C1 em
+  UTF-8) sao recusados com mensagem localizada. Abertura com `O_NONBLOCK` + `fstat` exige
+  arquivo regular (pasta, FIFO e dispositivo sao recusados); o conteudo e limitado a 16 MB e o
+  leitor a 100.000 linhas visuais (acima disso recusa com mensagem), liberando o vetor e o
+  texto ao fechar para nao reter memoria.
+- **Arquivos e documentos:** `src/textview.*`, `src/app.*`, `Makefile`,
+  `packaging/rootfs/package/glosfiles/glosfiles.mk`, ajuda em `src/main.cpp`, `README.md`,
+  `README.pt-BR.md`, `packaging/README.en.txt`, `packaging/LEIA-ME.txt`, `tests/tests.cpp`,
+  `tests/pty_test.py`, `tests/app_zip_test.py`; versao 1.3.0 nos 8 arquivos/10 pontos.
+- **Correcoes das revisoes independentes:** limite de 100.000 linhas visuais e liberacao real da
+  capacidade de `viewerLines_`/`textDoc_` ao fechar (evita 16 MB de `\n` gerar centenas de MB);
+  deteccao de NUL/controles tambem depois de BOM UTF-8, `\f` contado como controle e C1 em
+  UTF-8 recusado; quebra de linha na largura exata sem comecar a proxima linha com espaco;
+  fallback de errno do leitor localizado em PT/EN.
+- **Verificacao:** `make verify-all` com Zig 0.17.1 e `qemu-arm-static` 8.2.2; **1840/1840**
+  verificacoes unitarias (incluindo decodificacao UTF-8/BOM/UTF-16/CP1252, binario, BOM+binario,
+  C1/`\f`, vazio, arquivo grande, 100.001 linhas, quebra de linhas, rolagem, redimensionamento,
+  remocao do TF-2 no leitor), PTY PT/EN incluindo abrir/fechar o leitor, ASan+UBSan, BusyBox,
+  pacote ARM/QEMU e leitor C++ real do App Installer; ShellCheck sem avisos.
+- **Validacao no R36S fisico:** o dono esta conferindo cada versao no aparelho real e validando
+  junto com o agente. A 1.3.0 ainda aguarda esse retorno (leitura de arquivos, botoes L1/R1 e B no
+  gamepad, legibilidade em 640x480, FAT32/TF-2); nao declarar hardware como validado antes do
+  retorno do dono.
+- **Riscos residuais:** limites de 16 MB e 100.000 linhas visuais por arquivo; deteccao de
+  binario heuristica pode recusar texto curto com muitos controles ou aceitar binario sem NUL e
+  com poucos controles; UTF-16 sem BOM so e reconhecido para texto parecido com ASCII; largura
+  de CJK/emoji continua contada como um caractere; leitor somente leitura, sem edicao, busca ou
+  copia de trechos.

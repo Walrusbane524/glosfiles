@@ -207,8 +207,8 @@ void printHelp(Lang lang) {
             << "  --lang pt|en        interface language (default: saved or system; else pt)\n"
             << "  --version           show version\n"
             << "  --help              show this help\n\n"
-            << "Controls: D-pad/stick moves; A opens; B goes back; X copies;\n"
-            << "Y moves; L/R pages (or moves the text cursor when typing);\n"
+            << "Controls: D-pad/stick moves; A opens folders or reads text files;\n"
+            << "B goes back; X copies; Y moves; L/R pages (or moves the text cursor when typing);\n"
             << "Select opens places; Start opens the actions menu.\n";
         return;
     }
@@ -225,8 +225,8 @@ void printHelp(Lang lang) {
         << "  --lang pt|en        idioma da interface (padrao: salvo ou do sistema; senao pt)\n"
         << "  --version           mostra a versao\n"
         << "  --help              mostra esta ajuda\n\n"
-        << "Controles: D-pad/stick move; A abre; B volta; X copia;\n"
-        << "Y move; L/R pagina (ou move o cursor do texto ao digitar);\n"
+        << "Controles: D-pad/stick move; A abre pastas ou le arquivos de texto;\n"
+        << "B volta; X copia; Y move; L/R pagina (ou move o cursor do texto ao digitar);\n"
         << "Select locais; Start menu de acoes.\n";
 }
 
@@ -357,7 +357,7 @@ int main(int argc, char* argv[]) {
         return 0;
     }
     if (version) {
-        std::cout << "glosfiles 1.2.0\n";
+        std::cout << "glosfiles 1.3.0\n";
         return 0;
     }
     cfg.lang = lang;

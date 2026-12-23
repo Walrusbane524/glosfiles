@@ -7,7 +7,8 @@ e no `README.pt-BR.md` (portugues).
 ## Mapa
 
 - `src/`: C++17 sem ncurses/SDL. `fsops` (copiar/mover/apagar/renomear), `policy`
-  (area gravavel), `app` (telas, acoes, letreiro e linha de ociosidade), `i18n`
+  (area gravavel), `textview` (deteccao/decodificacao de texto e quebra de linhas),
+  `app` (telas, acoes, leitor, letreiro e linha de ociosidade), `i18n`
   (`Lang`, `tr(pt,en)`, `parse`), `canvas`/`keyboard`/`input` (terminal e gamepad),
   `main` (flags, idioma salvo e loop).
 - `tests/`: `tests.cpp` (unitarios), `pty_test.py` (ponta a ponta em pseudo-terminal),
@@ -51,6 +52,10 @@ e no `README.pt-BR.md` (portugues).
 - Nome selecionado usa letreiro (pausa, rola uma coluna por 120 ms, pausa no fim)
   apenas quando passa da largura; a linha de ociosidade mostra tipo/tamanho/data
   quando nao ha mensagem. O loop redesenha animacao a cada ~80 ms so nesse caso.
+- Leitor somente leitura: A em arquivo regular/symlink para arquivo abre `Mode::Viewer`;
+  aceita UTF-8 (BOM opcional), UTF-16 LE/BE (BOM ou ASCII sem BOM) e ANSI/Windows-1252,
+  recusa binarios (NUL/controles, inclusive C1), limita a 16 MB e 100.000 linhas visuais,
+  quebra linhas na largura, libera a memoria ao fechar e fecha com B; nunca grava no arquivo.
 
 ## Comandos
 
@@ -136,5 +141,6 @@ Antes de fechar a entrega ou abrir PR:
 Checklist de release: atualizar os 8 arquivos documentados, rodar `make verify-all` (e
 `make check-app-zip QEMU=... ZIG=...`), criar commit e tag `vX.Y.Z`, enviar ao
 GitHub e anexar na release `dist/glosfiles.zip`, `glosfiles.zip.sha256`,
-`glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` e `dist/glosfiles-armhf`. Anote
-em `REVISAO.md` o que foi verificado e o que ficou pendente no hardware.
+`glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` e `dist/glosfiles-armhf`. Sempre
+atualize a release junto com a `main`; anote em `REVISAO.md` o que foi verificado,
+o que ficou pendente e o retorno da validacao do dono no R36S fisico.

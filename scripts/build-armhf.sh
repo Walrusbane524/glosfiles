@@ -18,6 +18,7 @@ SRC=(
   src/policy.cpp
   src/keyboard.cpp
   src/input.cpp
+  src/textview.cpp
 )
 
 ZIG_BIN="${ZIG:-}"

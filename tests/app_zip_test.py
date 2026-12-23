@@ -385,6 +385,11 @@ def run_pty_tests(zf, prefix, qemu):
         s.send(b"x")       # X copia para o outro painel
         s.wait_for("Copiado: alfa.txt", label="copia com X")
         need(open(os.path.join(other, "alfa.txt")).read() == "conteudo-alfa", "copia nao chegou ao outro painel")
+        s.send(b"\r")
+        s.wait_for("Leitor: alfa.txt", label="leitor ARM abriu alfa")
+        s.wait_for("conteudo-alfa", label="conteudo no leitor ARM")
+        s.send(b"\x1b", pause=0.25)
+        s.wait_for("Selecionado: alfa.txt", label="voltou do leitor ARM")
         s.send(b"m")
         s.wait_for("Menu", label="menu Start")
         s.send(b"\x1b[A")  # primeira opcao -> ultima (Sair)

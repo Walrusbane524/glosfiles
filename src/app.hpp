@@ -14,6 +14,7 @@
 #include "i18n.hpp"
 #include "keyboard.hpp"
 #include "policy.hpp"
+#include "textview.hpp"
 
 struct AppConfig {
     std::string home = "/home/player";
@@ -28,7 +29,7 @@ struct AppConfig {
 
 class App {
 public:
-    enum class Mode { Main, Menu, Confirm, Message, Keyboard };
+    enum class Mode { Main, Menu, Confirm, Message, Keyboard, Viewer };
 
     explicit App(AppConfig cfg);
 
@@ -71,6 +72,7 @@ public:
     const std::string& keyboardError() const { return kbError_; }
 
     bool progressActive() const { return progress_.active; }
+    int viewerTop() const { return viewTop_; }
 
     // Utilitarios para testes.
     bool selectByName(int panel, const std::string& name);
@@ -162,6 +164,12 @@ private:
     KbPurpose kbPurpose_ = KbPurpose::None;
     std::string kbTarget_;
 
+    TextDocument textDoc_;
+    std::vector<std::string> viewerLines_;
+    int viewTop_ = 0;
+    std::string viewerName_;
+    std::string viewerPath_;
+
     ProgressState progress_;
     std::function<void()> repaintHook_;
     std::function<bool()> cancelHook_;
@@ -189,6 +197,7 @@ private:
     bool handleConfirm(Action a);
     bool handleMessage(Action a);
     bool handleKeyboard(Action a);
+    bool handleViewer(Action a);
 
     void moveSelection(int delta);
     void jumpPage(int dir);
@@ -198,6 +207,10 @@ private:
     bool goPlace(const std::string& path, const std::string& title);
     void showError(const std::string& title, const std::vector<std::string>& lines);
     void showHelp();
+    void openViewer();
+    void closeViewer();
+    bool refreshViewerLines();
+    int viewerBodyRows() const;
     void openRename();
     void openNewFolder();
     void resetKeyboardBlink();
@@ -224,4 +237,5 @@ private:
     void drawConfirm(Canvas& c) const;
     void drawKeyboard(Canvas& c) const;
     void drawProgress(Canvas& c) const;
+    void drawViewer(Canvas& c) const;
 };

@@ -6,7 +6,7 @@
 #
 ################################################################################
 
-GLOSFILES_VERSION = 1.2.0
+GLOSFILES_VERSION = 1.3.0
 GLOSFILES_SITE = $(GLOSFILES_PKGDIR)
 GLOSFILES_SITE_METHOD = local
 GLOSFILES_LICENSE = GPL-2.0-only
@@ -16,7 +16,8 @@ define GLOSFILES_BUILD_CMDS
 	$(TARGET_CXX) $(TARGET_CXXFLAGS) -std=c++17 -O2 -Wall -Wextra \
 		-o $(@D)/glosfiles \
 		$(@D)/main.cpp $(@D)/app.cpp $(@D)/canvas.cpp $(@D)/pathutil.cpp \
-		$(@D)/fsops.cpp $(@D)/policy.cpp $(@D)/keyboard.cpp $(@D)/input.cpp
+		$(@D)/fsops.cpp $(@D)/policy.cpp $(@D)/keyboard.cpp $(@D)/input.cpp \
+		$(@D)/textview.cpp
 endef
 
 define GLOSFILES_INSTALL_TARGET_CMDS

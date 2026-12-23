@@ -7,7 +7,7 @@ rebuild**. The interface ships **Portuguese and English in the same binary**; th
 app version to download and no second copy of the executable.
 
 - Repository: <https://github.com/Walrusbane524/glosfiles>
-- Current version: **1.2.0**
+- Current version: **1.3.0**
 - Documentation in Portuguese: [README.pt-BR.md](README.pt-BR.md)
 - Code review and known risks: [REVISAO.md](REVISAO.md) (Portuguese)
 - License: **GPL-2.0-only** ([LICENSE](LICENSE))
@@ -49,7 +49,7 @@ NAME=glosfiles
 DESCRIPTION=Browse and manage files with the gamepad
 COMMAND=./glosfiles
 ICON=icon.png
-VERSION=1.2.0
+VERSION=1.3.0
 TERMINAL=1
 ```
 
@@ -137,9 +137,7 @@ After any of the options, open the Puppy menu again (or restart the console) and
 **Applications > glosfiles**. The installer checks the binary's SHA-256 before
 copying.
 
-> While the repository is private, an unauthenticated download (such as `wget` in Option C) does
-> not work. Download the zip from the Releases page in an authenticated browser and use Option A
-> or B.
+> The repository is public, so unauthenticated `wget` (Option C) works when GitHub is reachable.
 
 The `TERMINAL=1` field makes Puppy hand `/dev/tty1` to the app through `appctl`, like other
 terminal apps on goodluckOS.
@@ -177,11 +175,11 @@ and had its top and bottom cropped.
 | Action | Gamepad | Keyboard (PC testing) |
 | :--- | :--- | :--- |
 | Move selection | D-pad / left stick | Arrow keys |
-| Open folder / confirm | A (physical) | Enter |
-| Back / cancel | B (physical) | Esc |
+| Open folder / read text file / confirm | A (physical) | Enter |
+| Back / close viewer / cancel | B (physical) | Esc |
 | Copy selected item to the other panel | X | X |
 | Move selected item to the other panel | Y | Y |
-| Previous / next page; move the text cursor while typing | L1 / R1 (L / R) | Page Up / Page Down |
+| Previous / next page; scroll the viewer; move the text cursor while typing | L1 / R1 (L / R) | Page Up / Page Down |
 | Places menu | Select | Tab |
 | Actions menu / exit | Start | M |
 
@@ -233,6 +231,22 @@ rotation for `Apps`), but the rebuilt launcher was not executed in this environm
 - Invalid names are refused with a warning: empty, `.`, `..`, `/`, control characters and, on
   FAT/exFAT, `<>:"/\|?*`, trailing dots and leading/trailing spaces.
 
+### File viewer
+
+Press **A** on a file to open the built-in read-only text viewer. It does not change the file.
+
+- Reads text that Notepad could display: UTF-8 (with or without BOM), UTF-16 LE/BE (with BOM,
+  plus plain ASCII UTF-16 without BOM) and ANSI/Windows-1252. Invalid UTF-8 bytes after a UTF-8
+  BOM become `?`; control characters are neutralised for the terminal.
+- Binary files (NUL bytes or too many control characters) are refused with an error message.
+- CRLF and lone CR become LF; TAB expands to four spaces; long lines wrap to the terminal width
+  (80 or 60 columns), preserving paragraphs and breaking long words.
+- **Up/Down** scroll one line; **L1/R1** (Page Up / Page Down) scroll one page; **B** closes the
+  viewer and returns to the same panel selection. The title shows the file name and line range;
+  empty files show `(empty file)`.
+- Files up to **16 MB** and **100,000 visual lines** are supported; larger files are refused
+  instead of loading too much into memory. The viewer is read-only: there is no editing or saving.
+
 ## What the app does
 
 - Two panels (A and B) with name, type (`D` folder, `F` file, `L` link, `?` other), size, date and
@@ -245,6 +259,8 @@ rotation for `Apps`), but the rebuilt launcher was not executed in this environm
   item's type, size and modification date (or says the folder is empty). The green/red action
   message appears in the same place and, when you move the selection, the item data comes back.
 - Copy, move, delete (with confirmation), rename and create folder operations.
+- Built-in read-only text viewer opened with **A** on a readable text file; binary files are
+  refused with a clear message.
 - Shortcuts to Home, ROMs, Saves and RetroArch States, the TF-2 card (when mounted) and the system
   root (read-only).
 - Copy with free-space check, a hidden short-named temporary file, `fsync` and atomic replacement.
@@ -381,7 +397,8 @@ README.md       this English README; README.pt-BR.md is the Portuguese version
 - **Not tested on a physical R36S.** Validation was done on the server (native and with
   AddressSanitizer/UBSan) and with the armhf binary under QEMU. Still needing hardware confirmation:
   real gamepad input, font/colours on the 640x480 console, real TF-2 mounting/removal and copy
-  speed on SD cards.
+  speed on SD cards. The owner validates each version on the physical R36S and records the outcome
+  in [REVISAO.md](REVISAO.md); version 1.3.0 awaits that check.
 - The installer was tested in temporary folders with `sh`, `dash` and BusyBox `sh` (the latter
   automated in `make test-busybox` and CI), not on a real FAT32 console partition. On FAT32,
   `chmod`/`chown` may have no effect; permissions come from how HOME is mounted.
@@ -393,7 +410,11 @@ README.md       this English README; README.pt-BR.md is the Portuguese version
   destination folder. A copy interrupted by power loss may also leave one; it does not replace the
   final file.
 - There is no trash bin, multi-selection, persistent clipboard, archive extraction, content
-  viewer/editor or progress while deleting folders.
+  editor or progress while deleting folders.
+- The file viewer is read-only and limited to 16 MB and 100,000 visual lines. Binary detection
+  is heuristic (NUL bytes or more than 10% control characters, including C1); UTF-16 without a
+  BOM is recognised for ASCII-like text only, and display width counts UTF-8 characters, not
+  CJK/emoji columns.
 - Windows/FAT reserved names (`CON`, `NUL`, `COM1` etc.) are not blocked.
 - Symlink protection uses `realpath` and no-follow operations; there is no isolation against a
   local attacker changing folders between the check and the operation.
@@ -405,12 +426,16 @@ README.md       this English README; README.pt-BR.md is the Portuguese version
 
 ## Changelog
 
-- **Post-1.2.0 improvements (2026-12-23, issues #1, #2 and #3, license):** L1/R1 move the text
-  cursor while renaming or creating a folder; the text cursor blinks while editing; the launcher
-  and App Installer show the app as `glosfiles` with the English description `Browse and manage
-  files with the gamepad`, and the classic installer migrates the old `Explorador de Arquivos`
-  entry; the project is now licensed under GPL-2.0-only (`LICENSE` in both packages, SPDX headers
-  and GPLv2 notice on the optional launcher patch).
+- **1.3.0 (2026-12-23):** built-in read-only text file viewer: **A** on a text file opens it in
+  full screen with UTF-8, UTF-16 (BOM) and ANSI/Windows-1252 support, binary refusal, line
+  wrapping, TAB expansion, line/page scrolling, PT/EN labels, a 16 MB limit and a 100,000
+  visual-line limit. Includes the
+  post-1.2.0 changes: L1/R1 move the text cursor while renaming or creating a folder; the text
+  cursor blinks while editing; the launcher and App Installer show the app as `glosfiles` with
+  the English description `Browse and manage files with the gamepad`; the classic installer
+  migrates the old `Explorador de Arquivos` entry; the project is licensed under GPL-2.0-only
+  (`LICENSE` in the packages, SPDX headers and GPLv2 notice on the optional launcher patch); CI
+  ARM job pinned to Ubuntu 24.04.
 - **1.2.0 (2026-12-22):** feedback from real R36S use. The selected name scrolls like a marquee
   when it does not fit (without losing list lines); the idle line shows the item's type, size and
   date; Portuguese and English interface in the same binary, with a Start menu toggle, `--lang`,

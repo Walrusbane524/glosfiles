@@ -153,6 +153,13 @@ def run(binary, qemu=None):
         assert os.path.exists(os.path.join(other, "alfa.txt")), "alfa nao copiou"
         with open(os.path.join(other, "alfa.txt")) as f:
             assert f.read() == "alfa-conteudo", "conteudo copiado errado"
+        # Enter abre o leitor de texto; Esc volta para o painel mantendo alfa selecionado.
+        s.send(b"\r")
+        s.wait_for("Leitor: alfa.txt", label="leitor abriu alfa")
+        s.wait_for("alfa-conteudo", label="conteudo no leitor")
+        s.wait_for("B Voltar", label="dica do leitor")
+        s.send(b"\x1b", pause=0.25)
+        s.wait_for("Selecionado: alfa.txt", label="voltou do leitor para alfa")
         # Down -> beta.txt; menu > Apagar > Confirmar (Right + Enter)
         s.send(b"\x1b[B")
         s.wait_for("Selecionado: beta.txt", label="selecao beta")
@@ -263,6 +270,12 @@ def run_english(binary, qemu=None):
         s.send(b"x")
         s.wait_for("Copied: alfa.txt", label="copia em ingles")
         assert os.path.exists(os.path.join(other, "alfa.txt")), "alfa nao copiou em ingles"
+        s.send(b"\r")
+        s.wait_for("Viewer: alfa.txt", label="leitor em ingles")
+        s.wait_for("alfa-conteudo", label="conteudo no leitor em ingles")
+        s.wait_for("Up/Down scroll  L1/R1 page  B Back", label="dicas do leitor em ingles")
+        s.send(b"\x1b", pause=0.25)
+        s.wait_for("Selected: alfa.txt", label="voltou do leitor em ingles")
         s.send(b"m")
         s.wait_for("Language / Idioma: English", label="item de idioma")
         s.wait_for("Exit", label="menu em ingles")
