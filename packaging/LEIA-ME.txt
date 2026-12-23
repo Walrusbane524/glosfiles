@@ -10,14 +10,18 @@ Conteudo deste pacote:
   SHA256SUMS                hash conferido pelo instalador antes de copiar
   instalar-no-console.sh    instalador/atualizador/desinstalador
   apps.puppy.entry          exemplo de atalho para o menu do Puppy
-  LEIA-ME-COMPLETO.md       documentacao completa (controles, build, limites)
+  LEIA-ME-COMPLETO.md       documentacao completa em portugues (controles, build, limites)
+  README.en.txt             guia rapido em ingles
+  README.md                 documentacao completa em ingles
+  REVISAO.md                achados da revisao e riscos conhecidos (portugues)
   fonte/                    codigo-fonte, testes e arquivos opcionais do Buildroot
 
-NAO precisa rebuildar o goodluckOS. O instalador so grava em
-/home/player/glosfiles/ e adiciona um bloco em /home/player/apps.puppy.
+NAO precisa rebuildar o goodluckOS. O instalador so grava em /home/player/
+(pasta glosfiles/, bloco em apps.puppy e backup apps.puppy.bak.*).
 
 Idiomas: a interface tem portugues e ingles no mesmo binario. No menu Start,
 escolha "Idioma / Language"; tambem aceita --lang pt|en ou GLOSFILES_LANG.
+Precedencia: --lang > GLOSFILES_LANG > data/language salvo > idioma do sistema.
 O idioma escolhido no menu fica salvo em glosfiles/data/language.
 
 Instalacao SEM OTG pelo leitor de cartao SD (TF-1):

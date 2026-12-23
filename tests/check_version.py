@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Confere se a versao do glosfiles esta igual em todos os lugares documentados.
 
-Locais verificados (veja AGENTS.md e README.md, secao "Publicar uma versao"):
+Locais verificados (veja AGENTS.md, README.md secao "Publishing a release" e
+README.pt-BR.md secao "Publicar uma versao"):
   - src/main.cpp
   - packaging/app.puppy
   - packaging/rootfs/package/glosfiles/glosfiles.mk
   - packaging/LEIA-ME.txt
+  - packaging/README.en.txt
   - README.md (versao atual e o exemplo de app.puppy)
+  - README.pt-BR.md (versao atual e o exemplo de app.puppy)
   - REVISAO.md (titulo)
 """
 import pathlib
@@ -21,8 +24,11 @@ CHECKS = [
     ("packaging/rootfs/package/glosfiles/glosfiles.mk",
      r"^GLOSFILES_VERSION\s*=\s*(\d+\.\d+\.\d+)[ \t]*$"),
     ("packaging/LEIA-ME.txt", r"versao (\d+\.\d+\.\d+)"),
-    ("README.md", r"Vers\u00e3o atual: \*\*(\d+\.\d+\.\d+)\*\*"),
+    ("packaging/README.en.txt", r"version (\d+\.\d+\.\d+)"),
+    ("README.md", r"Current version: \*\*(\d+\.\d+\.\d+)\*\*"),
     ("README.md", r"^VERSION=(\d+\.\d+\.\d+)[ \t]*$"),
+    ("README.pt-BR.md", r"Vers\u00e3o atual: \*\*(\d+\.\d+\.\d+)\*\*"),
+    ("README.pt-BR.md", r"^VERSION=(\d+\.\d+\.\d+)[ \t]*$"),
     ("REVISAO.md", r"^# Revis\u00e3o do glosfiles (\d+\.\d+\.\d+)[ \t]*$"),
 ]
 

@@ -166,6 +166,10 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   Installer usa o mesmo `icon.png` (dentro do limite de 1024 e igual ao tile 192x128, sem corte).
   `tests/app_zip_test.py` passou a exigir exatamente 192x128; `install_test.sh` cobre cópia,
   atualização, migração de entrada antiga, desinstalação e `--sd`.
+- **Documentação em inglês e português:** `README.md` é a versão em inglês, `README.pt-BR.md` a
+  versão em português; o pacote clássico inclui `README.en.txt` e `LEIA-ME.txt` (guias rápidos),
+  `README.md` e `LEIA-ME-COMPLETO.md` (documentação completa), além de `REVISAO.md`.
+  `make check-version` agora confere 8 arquivos e 10 pontos.
 - **Ordem `Applications` abaixo de `System`:** isso pertence ao launcher do goodluckOS, não ao
   glosfiles: o instalador clássico só pode acrescentar ao `apps.puppy` da HOME, e o launcher monta
   as categorias na ordem do `apps.puppy` do sistema. O build com o PR #103 já põe a linha `Apps`
@@ -196,8 +200,9 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
 
 ### Verificação da 1.2.0
 
-- `make verify-all` com Zig 0.17.1 e `qemu-arm-static` 8.2.2: `make check-version` (1.2.0 nos 7
-  pontos), **1510/1510** verificações unitárias, PTY PT/EN no binário nativo, PTY PT e troca de
+- `make verify-all` com Zig 0.17.1 e `qemu-arm-static` 8.2.2: `make check-version` (1.2.0
+  igual em 8 arquivos e 10 pontos de versão), **1510/1510** verificações unitárias, PTY PT/EN no
+  binário nativo, PTY PT e troca de
   idioma com persistência real no binário ARM, instalador com `sh`, ASan+UBSan e instalador com
   BusyBox. O instalador também cobre `apps.puppy` com BOM UTF-8 e CRLF, limpeza da pasta
   temporária e symlink em `data/` na desinstalação.

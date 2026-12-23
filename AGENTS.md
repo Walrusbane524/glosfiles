@@ -1,7 +1,8 @@
 # AGENTS.md - glosfiles
 
 Explorador de arquivos em modo texto para o R36S com goodluckOS. Guia curto para
-quem for mexer no codigo; o passo a passo do usuario esta no `README.md`.
+quem for mexer no codigo; o passo a passo do usuario esta no `README.md` (ingles)
+e no `README.pt-BR.md` (portugues).
 
 ## Mapa
 
@@ -49,7 +50,8 @@ quem for mexer no codigo; o passo a passo do usuario esta no `README.md`.
 
 ## Comandos
 
-- `make check-version`: confere a versao nos 6 arquivos (7 pontos com o exemplo do README).
+- `make check-version`: confere a versao nos 8 arquivos documentados (10 pontos com os
+  exemplos de `app.puppy` e as duas versoes do README).
 - `make check`: unitarios + PTY + instalador com `sh`.
 - `make test-sanitize`: unitarios e PTY com ASan + UBSan.
 - `make test-busybox`: instalador com `sh` e utilitarios BusyBox (precisa `busybox`).
@@ -84,7 +86,7 @@ e neste arquivo; nao afrouxe o SHA-256 sem revisar o diff do PR.
 ## Riscos aceitos e pendencias
 
 Leia antes de fechar mudancas: `REVISAO.md` (tabela de achados, riscos residuais)
-e `README.md` (secao "Limitacoes e o que falta verificar no aparelho real").
+e `README.md` / `README.pt-BR.md` (secao de limitacoes e o que falta verificar no aparelho real).
 Pontos que continuam sem prova: R36S fisico (gamepad, `tty1`, SD, TF-2), FAT32 real,
 tela do App Installer/launcher do PR, build completo via Buildroot. Nao declare
 esses itens como verificados.
@@ -110,7 +112,7 @@ Antes de fechar a entrega ou abrir PR:
    afirmacao de `README.md`/`REVISAO.md` contra o codigo e os testes; valide o
    instalador com `sh`/`dash`/BusyBox (idempotencia, hash, desinstalacao, CRLF/BOM,
    menu ausente, `--sd`), o zip do App Installer (zip64/senha/link/traversal/CRC/
-   icone/espaco) e a versao nos 6 arquivos com `make check-version`.
+   icone/espaco) e a versao nos 8 arquivos com `make check-version`.
 4. Checklist de casos limite a conferir quando o diff tocar a area: nomes de 1,
    240 e 255 bytes; `.`/`..`/ocultos; symlink solto, laco e fuga; sem espaco e sem
    permissao; `EIO` no meio de `readdir`; cancelar no meio da copia/movida; pasta
@@ -124,9 +126,10 @@ Antes de fechar a entrega ou abrir PR:
 
 `make check-version` exige a mesma versao em: `src/main.cpp`, `packaging/app.puppy`,
 `packaging/rootfs/package/glosfiles/glosfiles.mk`, `packaging/LEIA-ME.txt`,
-`README.md` (versao atual e exemplo de `app.puppy`) e `REVISAO.md` (titulo).
+`packaging/README.en.txt`, `README.md` e `README.pt-BR.md` (versao atual e exemplo de
+`app.puppy`) e `REVISAO.md` (titulo).
 
-Checklist de release: atualizar os 6 lugares, rodar `make verify-all` (e
+Checklist de release: atualizar os 8 arquivos documentados, rodar `make verify-all` (e
 `make check-app-zip QEMU=... ZIG=...`), criar commit e tag `vX.Y.Z`, enviar ao
 GitHub e anexar na release `dist/glosfiles.zip`, `glosfiles.zip.sha256`,
 `glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` e `dist/glosfiles-armhf`. Anote

@@ -1,0 +1,105 @@
+File Explorer for goodluckOS (R36S) - version 1.2.0
+===================================================
+
+This package installs without rebuilding goodluckOS. There is also the
+glosfiles.zip package for the goodluckOS App Installer (PR #103).
+
+Contents of this package:
+  glosfiles/glosfiles       ARMv7 hard-float static binary (no extra libs needed)
+  glosfiles/icon.png        192x128 folder icon (light outline, transparent background)
+  SHA256SUMS                hash checked by the installer before copying
+  instalar-no-console.sh    installer/updater/uninstaller
+  apps.puppy.entry          example menu shortcut for Puppy
+  LEIA-ME.txt               quick guide in Portuguese
+  README.en.txt             this quick guide in English
+  LEIA-ME-COMPLETO.md       full documentation in Portuguese
+  README.md                 full documentation in English
+  REVISAO.md                review notes and known risks (Portuguese)
+  fonte/                    source code, tests and optional Buildroot files
+
+No goodluckOS rebuild is needed. The installer only writes under /home/player/
+(the glosfiles/ folder, a block in apps.puppy and an apps.puppy.bak.* backup).
+
+Languages: the interface has Portuguese and English in the same binary. In the
+Start menu choose "Idioma / Language"; it also accepts --lang pt|en or
+GLOSFILES_LANG. Precedence: --lang > GLOSFILES_LANG > saved data/language >
+system language. The language chosen in the menu is saved in
+glosfiles/data/language.
+
+Installing WITHOUT OTG through an SD card reader (TF-1):
+  1. Power off the console and remove the TF-1 card (the system card; TF-2 is
+     for games only).
+  2. On the PC, open the partition labelled HOME (on the console it is
+     /home/player).
+  3. Download glosfiles-r36s.zip from the Releases page and extract it.
+  4. Linux or macOS:
+       sh glosfiles-r36s/instalar-no-console.sh --sd /media/$USER/HOME
+     (on macOS the path is usually /Volumes/HOME). The script checks SHA-256,
+     copies the binary and icon, and updates apps.puppy with the path
+     /home/player/glosfiles/glosfiles.
+     Windows (manual):
+       - Copy the glosfiles-r36s\glosfiles folder to the root of HOME, ending
+         up with HOME\glosfiles\glosfiles and HOME\glosfiles\icon.png.
+       - If HOME\apps.puppy exists, back it up and append the contents of
+         glosfiles-r36s\apps.puppy.entry; save as apps.puppy (no .txt) and
+         WITHOUT a BOM (UTF-8 without BOM in Notepad). If it does not exist,
+         copy apps.puppy.entry to the root of HOME and rename the copy to
+         apps.puppy.
+  5. Eject the card, put it back in the console and power it on. Open the Puppy
+     menu again; the app appears under Applications > Explorador de Arquivos.
+
+Installing through OTG (MTP/SSH) or downloading on the console:
+  1. Copy the zip to /home/player/ (MTP or scp) or download it on the console:
+       wget -O glosfiles-r36s.zip https://github.com/Walrusbane524/glosfiles/releases/latest/download/glosfiles-r36s.zip
+  2. Unpack it and run the installer:
+       cd /home/player
+       unzip -oq glosfiles-r36s.zip -d glosfiles-install
+       sh glosfiles-install/glosfiles-r36s/instalar-no-console.sh
+  3. Open the Puppy menu again (or restart). The app appears under
+     Applications as "Explorador de Arquivos".
+
+Updating: run the installer again with the new package. It replaces the binary
+and icon and updates the shortcut without duplicating the entry. When using the
+card reader on a PC, pass --sd. The language saved in glosfiles/data/language is
+preserved during updates.
+Uninstalling: sh instalar-no-console.sh --uninstall
+              (or --uninstall --sd /media/$USER/HOME through the card)
+
+Notes:
+  - If the repository is private, unauthenticated wget does not work; download
+    the zip in a logged-in browser and use the SD card method (TF-1).
+  - The installer can run as player or root (over SSH). As root, it gives the
+    installed files back to the player user.
+  - On FAT32, chmod/chown may be ignored; permissions come from how it is
+    mounted.
+  - USB defaults to MTP. For SSH: System Settings > USB > Network, or
+    "doas usb-mode.sh network" on the serial console. Console: 192.168.36.1.
+  - To go back to MTP: "usb-mode.sh mtp". While USB networking is active, MTP
+    is off.
+  - Menu group order belongs to the goodluckOS launcher. On the App Installer
+    build (PR #103) the Apps row is already right below System, but the classic
+    installation's Applications category still stays at the end on that build
+    (the launcher only recognises the name Apps). For the classic installation
+    on goodluckOS main, the repository includes
+    packaging/goodluckos-applications-row.patch to apply to the launcher and
+    rebuild the system.
+
+Controls:
+  D-pad / analog stick ........... moves the selection
+  A ............................... opens folder / confirms
+  B ............................... goes back to previous folder / cancels
+  X ............................... copies the selected item to the other panel
+  Y ............................... moves the selected item to the other panel
+  L / R ........................... page up / down
+  Select .......................... places menu (Home, ROMs, Saves, TF-2, Root)
+  Start ........................... actions menu (Rename, New folder, Delete, Language...)
+
+Cautions:
+  - Delete and overwrite always ask for confirmation; "Cancel" is the default.
+  - FAT/exFAT has no trash bin: deleting is permanent.
+  - Writing is allowed only under /home/player and the TF-2 card mounted at
+    /media/external. The rest of the system can be browsed read-only.
+  - If the A and B buttons are swapped on your device, add --swap-ab to the end
+    of the shortcut's COMMAND line.
+  - Tested on PC and on ARM under emulation; still needs validation on a real
+    R36S. See REVISAO.md in the repository for known risks.

@@ -24,7 +24,9 @@ cp packaging/apps.puppy.entry "$STAGE/apps.puppy.entry"
 cp packaging/instalar-no-console.sh "$STAGE/instalar-no-console.sh"
 chmod 755 "$STAGE/instalar-no-console.sh"
 cp packaging/LEIA-ME.txt "$STAGE/LEIA-ME.txt"
-cp README.md "$STAGE/LEIA-ME-COMPLETO.md"
+cp packaging/README.en.txt "$STAGE/README.en.txt"
+cp README.pt-BR.md "$STAGE/LEIA-ME-COMPLETO.md"
+cp README.md "$STAGE/README.md"
 cp REVISAO.md "$STAGE/REVISAO.md"
 # Hash conferido pelo instalador antes de copiar o binario.
 ( cd "$STAGE" && sha256sum glosfiles/glosfiles > SHA256SUMS )
@@ -45,9 +47,10 @@ rm -f "$APP_ZIP" "$APP_ZIP.sha256"
 ( cd dist && sha256sum "$(basename "$APP_ZIP")" > "$(basename "$APP_ZIP").sha256" )
 
 # Codigo-fonte junto, para auditoria/recompilacao.
-cp README.md REVISAO.md AGENTS.md Makefile "$STAGE/fonte/"
+cp README.md README.pt-BR.md REVISAO.md AGENTS.md Makefile "$STAGE/fonte/"
 cp -r src tests scripts "$STAGE/fonte/"
-cp packaging/app.puppy packaging/icon.png packaging/goodluckos-applications-row.patch "$STAGE/fonte/packaging/"
+cp packaging/app.puppy packaging/icon.png packaging/goodluckos-applications-row.patch \
+   packaging/LEIA-ME.txt packaging/README.en.txt "$STAGE/fonte/packaging/"
 cp src/*.cpp src/*.hpp "$STAGE/fonte/packaging/rootfs/package/glosfiles/"
 # Bytecode Python de rodadas locais nao entra no pacote.
 find "$STAGE/fonte" -type d -name '__pycache__' -prune -exec rm -rf {} +

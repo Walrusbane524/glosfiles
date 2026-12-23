@@ -9,7 +9,7 @@
 - [ ] **Frente 2, instalacao e especificacao:** conferi cada afirmacao de README/REVISAO contra o codigo e os testes; validei instalador POSIX/BusyBox, pacote do App Installer e versao.
 - [ ] Mudancas em sistema de arquivos, terminal/entrada ou instalador passaram por revisao independente nas duas frentes acima.
 - [ ] Casos limite afetados foram testados ou registrados como risco/pendencia em `REVISAO.md`.
-- [ ] Se a versao mudou, `make check-version` passa (6 lugares + exemplo do README).
+- [ ] Se a versao mudou, `make check-version` passa (8 arquivos documentados, 10 pontos).
 
 ## Evidencia
 

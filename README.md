@@ -1,46 +1,46 @@
 # glosfiles
 
-Explorador de arquivos em modo texto, controlado pelo gamepad, para o **R36S com goodluckOS**.
-Escrito em C++17, sem ncurses/SDL, com leitura direta de `/dev/input/event*`. O binário armhf é
-estático: **a instalação é só copiar o binário e adicionar um atalho no menu, sem rebuildar o
-goodluckOS**. A interface tem **português e inglês no mesmo binário**; não há duas versões do app
-para baixar nem segunda cópia do executável.
+A gamepad-controlled text-mode file explorer for the **R36S running goodluckOS**.
+Written in C++17, with no ncurses/SDL, reading `/dev/input/event*` directly. The armhf binary is
+static: **installing is just copying the binary and adding a launcher shortcut, with no goodluckOS
+rebuild**. The interface ships **Portuguese and English in the same binary**; there is no second
+app version to download and no second copy of the executable.
 
-- Repositório: <https://github.com/Walrusbane524/glosfiles>
-- Versão atual: **1.2.0**
-- Revisão de código e riscos conhecidos: [REVISAO.md](REVISAO.md)
-- Guia para quem mexe no código (invariantes, comandos e portão de revisão):
-  [AGENTS.md](AGENTS.md)
+- Repository: <https://github.com/Walrusbane524/glosfiles>
+- Current version: **1.2.0**
+- Documentation in Portuguese: [README.pt-BR.md](README.pt-BR.md)
+- Code review and known risks: [REVISAO.md](REVISAO.md) (Portuguese)
+- Guide for developers (invariants, commands and review gate): [AGENTS.md](AGENTS.md) (Portuguese)
 
-## Instalação pelo App Installer (goodluckOS PR #103)
+## Installation through the App Installer (goodluckOS PR #103)
 
-O pacote `glosfiles.zip` segue o formato de apps do **App Installer** do goodluckOS
-([PR #103](https://github.com/CodeZombie/goodluckOS/pull/103), branch `appInstaller` de
-`muhammedbyk/goodluckOS`). Esse instalador ainda **não está na main do goodluckOS** (PR aberto em
-22/12/2026): só funciona em um build do goodluckOS que já tenha o App Installer e a linha **Apps**
-do launcher.
+The `glosfiles.zip` package follows the **App Installer** app format from goodluckOS
+([PR #103](https://github.com/CodeZombie/goodluckOS/pull/103), `muhammedbyk/goodluckOS` branch
+`appInstaller`). That installer is **not in goodluckOS main yet** (PR open on 22/12/2026): it only
+works on a goodluckOS build that already has the App Installer and the launcher **Apps** row.
 
-1. Baixe `glosfiles.zip` na página de Releases e copie para a pasta `apps` da HOME
-   (`/home/player/apps`; no PC, com o cartão TF-1 no leitor, é a pasta `apps` da partição HOME).
-2. No console, abra **System > App Installer**.
-3. Selecione `glosfiles.zip` na aba de zips e confirme com **A** (o diálogo pede confirmação).
-   O instalador confere o pacote inteiro (CRC de cada arquivo, nomes, espaço livre), extrai para
-   `HOME/apps/glosfiles` e apaga o zip.
-4. Volte ao launcher: o app aparece na linha **Apps** (logo abaixo de System) como
-   **Explorador de Arquivos**, com o ícone de pasta 192x128. Para abrir, pressione **A**.
-5. Para fechar: menu **Start > Sair**, ou **START + SELECT** (fecha qualquer app pelo `appctl`;
-   o glosfiles trata o `SIGTERM` restaurando o terminal).
+1. Download `glosfiles.zip` from the Releases page and copy it to the HOME `apps` folder
+   (`/home/player/apps`; on a PC, with the TF-1 card in a reader, it is the `apps` folder on the
+   HOME partition).
+2. On the console, open **System > App Installer**.
+3. Select `glosfiles.zip` on the zips tab and confirm with **A** (the dialog asks for
+   confirmation). The installer checks the whole package (each file's CRC, names, free space),
+   extracts it to `HOME/apps/glosfiles` and deletes the zip.
+4. Go back to the launcher: the app appears in the **Apps** row (right below System) as
+   **Explorador de Arquivos**, with the 192x128 folder icon. Press **A** to open it.
+5. To close it: **Start > Exit** menu, or **START + SELECT** (closes any app through `appctl`;
+   glosfiles handles `SIGTERM` by restoring the terminal).
 
-Atualizar: copie o zip novo para `HOME/apps` e instale de novo; o instalador troca a pasta do app
-e preserva um `data/` existente, que é onde o glosfiles guarda o idioma escolhido
-(`data/language`). A desinstalação remove a pasta inteira do app. Desinstalar: no App
-Installer, na aba de apps instalados, escolha **Explorador de Arquivos**. Se você já usa a
-instalação clássica em `/home/player/glosfiles`, desinstale-a antes com
-`sh instalar-no-console.sh --uninstall` para não ficar com duas entradas no launcher.
+To update: copy the new zip to `HOME/apps` and install it again; the installer replaces the app
+folder and preserves an existing `data/` folder, where glosfiles stores the chosen language
+(`data/language`). Uninstalling removes the entire app folder. To uninstall: in the App Installer,
+on the installed apps tab, choose **Explorador de Arquivos**. If you already use the classic
+installation in `/home/player/glosfiles`, uninstall it first with
+`sh instalar-no-console.sh --uninstall` so you do not end up with two launcher entries.
 
-O que o launcher faz com este pacote: `COMMAND=./glosfiles` roda com a pasta
-`/home/player/apps/glosfiles` como diretório atual, via `appctl`, e `TERMINAL=1` entrega o
-`/dev/tty1` ao app. O `app.puppy` do zip é (o arquivo de origem tem comentários no topo):
+What the launcher does with this package: `COMMAND=./glosfiles` runs with the
+`/home/player/apps/glosfiles` folder as the working directory, through `appctl`, and `TERMINAL=1`
+hands `/dev/tty1` to the app. The zip's `app.puppy` is (the source file has comments at the top):
 
 ```ini
 [ENTRY]
@@ -52,66 +52,67 @@ VERSION=1.2.0
 TERMINAL=1
 ```
 
-O zip contém 3 arquivos (`app.puppy`, `icon.png` de 192x128 e o binário ARM estático). Ele foi
-validado com as mesmas regras do leitor de zip do `app-installer.cpp` do PR #103 (sem zip64,
-senha, links ou caminhos fora da pasta; CRC de cada arquivo; ícone PNG), e o comando do
-`app.puppy` foi executado a partir da pasta extraída, em emulação ARM. A âncora de versão do
-instalador é o commit `a7c9b18e14bdb46e25bd65d7373902e645c5ac12` (fork `muhammedbyk/goodluckOS`,
-branch `appInstaller`); `tests/app_installer_real_test.py` compila o leitor C++ real desse commit
-e confere o `glosfiles.zip` (além de recusar um zip corrompido).
+The zip contains 3 files (`app.puppy`, a 192x128 `icon.png` and the static ARM binary). It was
+validated against the same rules as the zip reader in PR #103's `app-installer.cpp` (no zip64,
+password, links or paths outside the folder; CRC for each file; PNG icon), and the `app.puppy`
+command was executed from the extracted folder under ARM emulation. The installer's version anchor
+is commit `a7c9b18e14bdb46e25bd65d7373902e645c5ac12` (`muhammedbyk/goodluckOS` fork, `appInstaller`
+branch); `tests/app_installer_real_test.py` compiles the real C++ reader from that commit and
+checks `glosfiles.zip` (and rejects a corrupted zip).
 
-## Instalação sem rebuildar o sistema (goodluckOS padrão)
+## Installing without rebuilding the system (stock goodluckOS)
 
-O pacote pronto está em [Releases](https://github.com/Walrusbane524/glosfiles/releases/latest):
-`glosfiles-r36s.zip`. Ele contém o binário ARM, o instalador, o `SHA256SUMS` e o código-fonte.
-O instalador não compila nada e não altera o rootfs do sistema; ele só grava em
-`/home/player/glosfiles/` e no arquivo de menu `/home/player/apps.puppy`.
+The ready-made package is on [Releases](https://github.com/Walrusbane524/glosfiles/releases/latest):
+`glosfiles-r36s.zip`. It contains the ARM binary, the installer, `SHA256SUMS`, English and
+Portuguese documentation, and the source code. The installer does not compile anything and does
+not change the system rootfs; it only writes under `/home/player/` (the `glosfiles/` folder, the
+menu file `apps.puppy` and its `apps.puppy.bak.*` backup).
 
-### Opção A: pelo leitor de cartão SD (não precisa de OTG)
+### Option A: through an SD card reader (no OTG needed)
 
-Funciona mesmo quando o USB/OTG do console não conecta ao PC. A partição HOME do goodluckOS
-é FAT32 e fica no **cartão TF-1** (o cartão do sistema); no console ela aparece como
+This works even when the console's USB/OTG port does not connect to a PC. The goodluckOS HOME
+partition is FAT32 and lives on the **TF-1 card** (the system card); on the console it appears as
 `/home/player`.
 
-1. Desligue o console e remova o cartão TF-1. O slot TF-2 é só para jogos e não serve para
-   esta etapa.
-2. Coloque o cartão num leitor de microSD no PC e abra a partição com rótulo **HOME**. No
-   Windows ela aparece como uma unidade comum (por exemplo `E:`); não é a partição de boot.
-3. Baixe `glosfiles-r36s.zip` na página de Releases e extraia no PC.
-4. Instale em uma das duas formas:
+1. Power off the console and remove the TF-1 card. The TF-2 slot is for games only and is not
+   used for this step.
+2. Put the card into a microSD reader on the PC and open the partition labelled **HOME**. On
+   Windows it appears as a normal drive letter (for example `E:`); it is not the boot partition.
+3. Download `glosfiles-r36s.zip` from the Releases page and extract it on the PC.
+4. Install using one of the two methods:
 
-   **Linux ou macOS (script):**
+   **Linux or macOS (script):**
 
    ```sh
-   # Linux: a pasta da partição HOME costuma ser /media/$USER/HOME
+   # Linux: the HOME partition folder is usually /media/$USER/HOME
    # macOS: /Volumes/HOME
    sh glosfiles-r36s/instalar-no-console.sh --sd /media/$USER/HOME
    ```
 
-   O `--sd` copia o binário para `HOME/glosfiles/glosfiles` e atualiza `HOME/apps.puppy`
-   gravando o caminho do console, `COMMAND=/home/player/glosfiles/glosfiles`. Ele confere o
-   SHA-256, cria backup do menu e recusa uma pasta que não pareça a partição HOME.
+   `--sd` copies the binary to `HOME/glosfiles/glosfiles` and updates `HOME/apps.puppy`, writing
+   the console path `COMMAND=/home/player/glosfiles/glosfiles`. It checks the SHA-256, backs up
+   the menu and refuses a folder that does not look like the HOME partition.
 
-   **Windows (cópia manual):**
+   **Windows (manual copy):**
 
-   - Copie a pasta `glosfiles-r36s\glosfiles` para a raiz da unidade HOME, ficando
-     `HOME\glosfiles\glosfiles` (o arquivo `glosfiles` dentro da pasta `glosfiles`).
-   - Se `HOME\apps.puppy` existir, faça uma cópia de segurança dele e acrescente no final o
-     conteúdo de `glosfiles-r36s\apps.puppy.entry`. Salve mantendo o nome `apps.puppy` (sem
-     `.txt`) e **sem BOM** (no Bloco de Notas, escolha codificação UTF-8 sem BOM; “UTF-8 com
-     BOM” faz o Puppy ignorar a primeira entrada). O Bloco de Notas pode converter as quebras de
-     linha para CRLF; o Puppy aceita, e o instalador clássico remove o BOM ao migrar o bloco.
-   - Se `apps.puppy` não existir, copie `glosfiles-r36s\apps.puppy.entry` para a raiz da
-     unidade HOME e renomeie a cópia para `apps.puppy`. Assim o arquivo fica sem BOM.
-   - Não substitua as entradas que já existem no menu; só acrescente o bloco novo.
-5. Ejete o cartão com segurança, recoloque no console e ligue. Abra o menu do Puppy de novo
-   e entre em **Applications > Explorador de Arquivos**.
+   - Copy the `glosfiles-r36s\glosfiles` folder to the root of the HOME drive, so you get
+     `HOME\glosfiles\glosfiles` (the `glosfiles` file inside the `glosfiles` folder).
+   - If `HOME\apps.puppy` exists, back it up and append the contents of
+     `glosfiles-r36s\apps.puppy.entry` to the end. Save it keeping the name `apps.puppy` (no
+     `.txt`) and **without a BOM** (in Notepad, choose UTF-8 without BOM; "UTF-8 with BOM"
+     makes Puppy ignore the first entry). Notepad may convert line endings to CRLF; Puppy accepts
+     them, and the classic installer removes the BOM when migrating the block.
+   - If `apps.puppy` does not exist, copy `glosfiles-r36s\apps.puppy.entry` to the root of the
+     HOME drive and rename the copy to `apps.puppy`. This way the file has no BOM.
+   - Do not replace existing entries in the menu; only append the new block.
+5. Safely eject the card, put it back in the console and power it on. Open the Puppy menu again
+   and go to **Applications > Explorador de Arquivos**.
 
-### Opção B: por MTP ou SSH (quando o OTG funciona)
+### Option B: through MTP or SSH (when OTG works)
 
-1. Baixe `glosfiles-r36s.zip` na página de Releases.
-2. Copie o zip para `/home/player/` por MTP (em `GA36MB -> HOME`) ou por `scp`.
-3. No console (SSH, TTY USB ou terminal), rode:
+1. Download `glosfiles-r36s.zip` from the Releases page.
+2. Copy the zip to `/home/player/` through MTP (under `GA36MB -> HOME`) or `scp`.
+3. On the console (SSH, USB TTY or terminal), run:
 
    ```sh
    cd /home/player
@@ -119,9 +120,9 @@ Funciona mesmo quando o USB/OTG do console não conecta ao PC. A partição HOME
    sh glosfiles-install/glosfiles-r36s/instalar-no-console.sh
    ```
 
-### Opção C: baixando direto no console
+### Option C: downloading directly on the console
 
-Com o R36S conectado à internet (Wi-Fi ou USB Network), rode como root no SSH:
+With the R36S connected to the internet (Wi-Fi or USB Network), run as root over SSH:
 
 ```sh
 cd /home/player
@@ -130,281 +131,289 @@ unzip -oq glosfiles-r36s.zip -d glosfiles-install
 sh glosfiles-install/glosfiles-r36s/instalar-no-console.sh
 ```
 
-Depois de qualquer uma das opções, abra o menu do Puppy de novo (ou reinicie o console) e
-entre em **Applications > Explorador de Arquivos**. O instalador confere o SHA-256 do
-binário antes de copiar.
+After any of the options, open the Puppy menu again (or restart the console) and go to
+**Applications > Explorador de Arquivos**. The installer checks the binary's SHA-256 before
+copying.
 
-> Enquanto o repositório estiver privado, o download sem login (como o `wget` da Opção C)
-> não funciona. Baixe o zip pela página de Releases no navegador autenticado e use a Opção A
-> ou B.
+> While the repository is private, an unauthenticated download (such as `wget` in Option C) does
+> not work. Download the zip from the Releases page in an authenticated browser and use Option A
+> or B.
 
-O campo `TERMINAL=1` faz o Puppy entregar o `/dev/tty1` ao app pelo `appctl`, como nos outros
-apps de terminal do goodluckOS.
+The `TERMINAL=1` field makes Puppy hand `/dev/tty1` to the app through `appctl`, like other
+terminal apps on goodluckOS.
 
-### Ativar SSH no R36S
+### Enabling SSH on the R36S
 
-O USB do R36S vem em modo MTP. Para usar SSH e `scp`, ative **System Settings > USB > Network**
-no console (ou rode `doas usb-mode.sh network` pelo console serial). O PC recebe `192.168.36.2`
-e o console fica em `192.168.36.1`:
+The R36S USB port defaults to MTP. To use SSH and `scp`, enable **System Settings > USB > Network**
+on the console (or run `doas usb-mode.sh network` on the serial console). The PC gets
+`192.168.36.2` and the console is at `192.168.36.1`:
 
 ```sh
 scp glosfiles-r36s.zip root@192.168.36.1:/home/player/
 ssh root@192.168.36.1
 ```
 
-As credenciais padrão do goodluckOS são `root` / `root`; troque a senha se ainda não trocou.
-Enquanto a rede USB está ativa, o MTP fica desligado. `usb-mode.sh mtp` volta ao MTP.
+The default goodluckOS credentials are `root` / `root`; change the password if you have not done
+so yet. While USB networking is active, MTP is off. `usb-mode.sh mtp` switches back to MTP.
 
-### Atualizar e desinstalar
+### Updating and uninstalling
 
-- **Atualizar:** baixe o zip novo e rode o instalador de novo (no console, ou no PC com
-  `--sd` apontando para a partição HOME montada). O binário é trocado de forma atômica e o
-  bloco do app em `apps.puppy` é atualizado sem duplicar a entrada.
-- **Desinstalar:** rode `sh instalar-no-console.sh --uninstall` dentro da pasta extraída
-  (ou `--uninstall --sd /media/$USER/HOME` pelo cartão). Isso remove o binário, o ícone, o
-  idioma salvo e somente o bloco do Explorador de Arquivos; os demais apps são preservados.
+- **Update:** download the new zip and run the installer again (on the console, or on a PC with
+  `--sd` pointing to the mounted HOME partition). The binary is replaced atomically and the app
+  block in `apps.puppy` is updated without duplicating the entry.
+- **Uninstall:** run `sh instalar-no-console.sh --uninstall` inside the extracted folder (or
+  `--uninstall --sd /media/$USER/HOME` through the card reader). This removes the binary, the
+  icon, the saved language and only the Explorador de Arquivos block; all other apps are kept.
 
-O instalador clássico também copia `icon.png` (pasta branca em traço fino sobre transparente,
-192x128) e aponta `ICON=/home/player/glosfiles/icon.png` no `apps.puppy`. O launcher desenha
-ícones de até 192x128 no tamanho original; o ícone quadrado antigo do logo do goodluckOS era
-maior e acabava cortado em cima e embaixo.
+The classic installer also copies `icon.png` (a white folder in a thin outline on a transparent
+background, 192x128) and sets `ICON=/home/player/glosfiles/icon.png` in `apps.puppy`. The launcher
+draws icons up to 192x128 at their original size; the old square goodluckOS logo icon was larger
+and had its top and bottom cropped.
 
-## Controles
+## Controls
 
-| Ação | Gamepad | Teclado (testes no PC) |
+| Action | Gamepad | Keyboard (PC testing) |
 | :--- | :--- | :--- |
-| Mover seleção | D-pad / stick esquerdo | Setas |
-| Abrir pasta / confirmar | A (físico) | Enter |
-| Voltar / cancelar | B (físico) | Esc |
-| Copiar selecionado para o outro painel | X | X |
-| Mover selecionado para o outro painel | Y | Y |
-| Página anterior / próxima | L / R | Page Up / Page Down |
-| Menu de locais | Select | Tab |
-| Menu de ações / sair | Start | M |
+| Move selection | D-pad / left stick | Arrow keys |
+| Open folder / confirm | A (physical) | Enter |
+| Back / cancel | B (physical) | Esc |
+| Copy selected item to the other panel | X | X |
+| Move selected item to the other panel | Y | Y |
+| Previous / next page | L / R | Page Up / Page Down |
+| Places menu | Select | Tab |
+| Actions menu / exit | Start | M |
 
-O perfil oficial do gamepad no goodluckOS mapeia o **botão físico A** para `BTN_B` no evdev e o
-B para `BTN_A`; o app segue esse perfil. Se os botões A/B estiverem invertidos no seu aparelho,
-use `--swap-ab` no comando do atalho ou `GLOSFILES_SWAP_AB=1`.
+The official goodluckOS gamepad profile maps the **physical A button** to `BTN_B` in evdev and B
+to `BTN_A`; the app follows that profile. If A and B are swapped on your device, use `--swap-ab`
+in the shortcut's command or `GLOSFILES_SWAP_AB=1`.
 
-### Menu Start
+### Start menu
 
-Copiar para o outro painel, mover para o outro painel, renomear, nova pasta, apagar, mostrar
-ocultos, locais, **idioma / language**, ajuda e sair.
+Copy to the other panel, move to the other panel, rename, new folder, delete, show hidden files,
+places, **language / idioma**, help and exit.
 
-### Idioma (português e inglês)
+### Language (Portuguese and English)
 
-- Um único binário contém as duas interfaces (cerca de alguns KB de texto a mais, em vez de um
-  segundo executável estático de ~640 KB e outra entrada no launcher).
-- No menu **Start**, o item **Idioma / Language** alterna entre português e inglês na hora; a
-  escolha fica salva em `data/language` dentro da pasta do app (no clássico,
-  `/home/player/glosfiles/data/language`; o instalador preserva esse arquivo na atualização).
-- Também dá para fixar por linha de comando: `--lang pt`, `--lang en` ou `GLOSFILES_LANG=en`.
-  Sem opção salva, o app lê `LC_ALL`/`LC_MESSAGES`/`LANG` (prefixo `en` ou `pt`) e, se não
-  reconhecer, começa em português. Uma opção explícita na linha de comando tem prioridade sobre
-  o arquivo salvo; `--help` também respeita `--lang`.
-- Mensagens de erro do sistema de arquivos, teclado virtual, confirmações, ajuda e metadados
-  são traduzidos junto com o restante da tela.
+- A single binary contains both interfaces (a few KB of extra text, instead of a second static
+  executable of ~680 KB and another launcher entry).
+- In the **Start** menu, **Idioma / Language** switches between Portuguese and English on the fly;
+  the choice is saved in `data/language` inside the app folder (for the classic install,
+  `/home/player/glosfiles/data/language`; the installer preserves that file when updating).
+- You can also force it on the command line: `--lang pt`, `--lang en` or `GLOSFILES_LANG=en`.
+  Precedence is `--lang` > `GLOSFILES_LANG` > saved `data/language` > `LC_ALL`/`LC_MESSAGES`/`LANG`
+  (prefix `en` or `pt`) > Portuguese. `--help` also respects `--lang`.
+- Filesystem error messages, the virtual keyboard, confirmations, help and metadata are
+  translated along with the rest of the screen.
 
-### Ordem dos grupos no launcher
+### Launcher group order
 
-O grupo **Applications** da instalação clássica aparece no fim da lista porque o launcher do
-goodluckOS monta as categorias na ordem do `apps.puppy` do sistema e só aceita acréscimos no
-`apps.puppy` da HOME; o glosfiles não tem permissão para reordenar o menu do sistema. No build
-com o **App Installer do PR #103**, a linha **Apps** já é colocada logo abaixo de **System**
-pelo próprio launcher; a categoria **Applications** da instalação clássica continua no fim
-nesse build (lá a condição do launcher só reconhece o nome `Apps`; use a instalação pelo App
-Installer se quiser a linha já ordenada).
+The classic installation's **Applications** group appears at the end of the list because the
+goodluckOS launcher builds categories in the order of the system `apps.puppy` and only accepts
+additions from the HOME `apps.puppy`; glosfiles has no permission to reorder the system menu. On a
+build with **App Installer from PR #103**, the launcher itself already places the **Apps** row right
+below **System**; the classic installation's **Applications** category still stays at the end on
+that build (the launcher condition only recognises the name `Apps`; use the App Installer
+installation if you want the row ordered already).
 
-Para a instalação clássica na `main` do goodluckOS, o repositório inclui o patch
-[`packaging/goodluckos-applications-row.patch`](packaging/goodluckos-applications-row.patch):
-aplique-o no clone do goodluckOS (`git apply`) e recompile o rootfs/launcher. Ele move a linha
-`Applications` (ou `Apps`) para logo depois de `System` no `puppy.cpp`; o patch foi conferido
-com `git apply --check` contra a `main` do goodluckOS (não se aplica ao PR #103, que já tem a
-rotação para `Apps`), mas o launcher recompilado não foi executado neste ambiente.
+For the classic installation on goodluckOS `main`, the repository includes the
+[`packaging/goodluckos-applications-row.patch`](packaging/goodluckos-applications-row.patch) patch:
+apply it to a goodluckOS clone (`git apply`) and rebuild the rootfs/launcher. It moves the
+`Applications` (or `Apps`) row to right after `System` in `puppy.cpp`; the patch was checked with
+`git apply --check` against goodluckOS `main` (it does not apply to PR #103, which already has the
+rotation for `Apps`), but the rebuilt launcher was not executed in this environment.
 
-### Teclado virtual
+### Virtual keyboard
 
-- Números, letras, `- _ . /`, espaço, apagar, limpar, `<` / `>` para mover o cursor, OK e cancelar.
-- **SHIFT** alterna maiúsculas/minúsculas; **123 / ABC** alterna para a página de símbolos.
-- Nomes inválidos são recusados com aviso: vazio, `.`, `..`, `/`, caracteres de controle e, em
-  FAT/exFAT, `<>:"/\|?*`, ponto final e espaços nas pontas.
+- Numbers, letters, `- _ . /`, space, delete, clear, `<` / `>` to move the cursor, OK and cancel.
+- **SHIFT** toggles upper/lower case; **123 / ABC** switches to the symbols page.
+- Invalid names are refused with a warning: empty, `.`, `..`, `/`, control characters and, on
+  FAT/exFAT, `<>:"/\|?*`, trailing dots and leading/trailing spaces.
 
-## O que o app faz
+## What the app does
 
-- Dois painéis (A e B) com nome, tipo (`D` pasta, `F` arquivo, `L` link, `?` outro), tamanho, data
-  e espaço livre do volume ativo.
-- **Nome selecionado completo:** a linha `Selecionado:` mostra o nome inteiro; quando não cabe
-  nos 80 caracteres, o texto rola como um letreiro (pausa no início, uma coluna a cada 120 ms,
-  pausa no fim e recomeça) sem roubar linhas da lista. Se o nome cabe, fica parado.
-- **Linha de ociosidade:** quando não há mensagem recente, a linha acima das dicas mostra tipo,
-  tamanho e data de modificação do item selecionado (ou avisa que a pasta está vazia). A
-  mensagem verde/vermelha de uma ação aparece no mesmo lugar e, ao mexer a seleção, os dados do
-  item voltam.
-- Operações de copiar, mover, apagar (com confirmação), renomear e criar pasta.
-- Atalhos para Home, ROMs, Saves e Estados do RetroArch, cartão TF-2 (quando montado) e raiz do
-  sistema (somente leitura).
-- Cópia com verificação de espaço, arquivo temporário oculto de nome curto, `fsync` e troca
-  atômica. Em mover entre volumes diferentes, o destino é sincronizado antes de apagar a origem.
-- Confirmações com **Cancelar** como padrão; FAT/exFAT não tem lixeira.
-- Escrita permitida somente em `/home/player` e em `/media/external` montado. A área gravável
-  padrão é fixa e não depende de `$HOME`. Para desenvolvimento, `--allow-write DIR` substitui as
-  raízes padrão.
-- O cartão TF-2 é monitorado: se for removido, os painéis voltam para Home, confirmações e
-  teclados abertos sobre o cartão são cancelados e a montagem é revalidada antes de executar.
+- Two panels (A and B) with name, type (`D` folder, `F` file, `L` link, `?` other), size, date and
+  free space on the active volume.
+- **Full selected name:** the `Selected:` line shows the whole name; when it does not fit in 80
+  columns, the text scrolls like a marquee (pause at the start, one column every 120 ms, pause at
+  the end and starts again) without taking lines away from the list. If the name fits, it stays
+  still.
+- **Idle line:** when there is no recent message, the line above the hints shows the selected
+  item's type, size and modification date (or says the folder is empty). The green/red action
+  message appears in the same place and, when you move the selection, the item data comes back.
+- Copy, move, delete (with confirmation), rename and create folder operations.
+- Shortcuts to Home, ROMs, Saves and RetroArch States, the TF-2 card (when mounted) and the system
+  root (read-only).
+- Copy with free-space check, a hidden short-named temporary file, `fsync` and atomic replacement.
+  When moving between different volumes, the destination is synced before deleting the source.
+- Confirmations default to **Cancel**; FAT/exFAT has no trash bin.
+- Writing is allowed only under `/home/player` and a mounted `/media/external`. The default
+  writable area is fixed and does not depend on `$HOME`. For development, `--allow-write DIR`
+  replaces the default roots.
+- The TF-2 card is monitored: if it is removed, panels go back to Home, open confirmations and
+  keyboards on the card are cancelled and the mount is revalidated before executing.
 
-## Compilar e testar
+## Building and testing
 
-Requisitos básicos no PC/servidor: `g++` com C++17, `make`, `python3` e `sha256sum`. Os testes
-usam pastas temporárias do sistema (`TMPDIR` ou `/tmp`) e são removidos ao final.
+Basic requirements on a PC/server: `g++` with C++17, `make`, `python3` and `sha256sum`. Tests use
+system temporary folders (`TMPDIR` or `/tmp`) and remove them at the end.
 
-Para os alvos completos, os pacotes e o CI, além dos básicos: `busybox` (instalador com BusyBox `sh`),
-`shellcheck`, `zlib1g-dev` e rede para o teste do leitor real do App Installer baixar o
-`app-installer.cpp` do commit fixado (ou use `--source CAMINHO`), mais `zip`, `unzip`, `file`,
-Zig 0.17.1 (ou `g++-arm-linux-gnueabihf`) e `qemu-arm-static` para gerar e executar o binário ARM.
-
-```sh
-make check-version  # confere a versao igual nos 6 arquivos
-make check          # testes unitarios + pty + instalador (sh)
-make test-sanitize  # unitarios + pty com AddressSanitizer e UBSan
-make test-busybox   # instalador com sh e utilitarios BusyBox
-make verify-all     # tudo acima + pacote ARM/App Installer se houver QEMU e compilador ARM
-make                # gera build/glosfiles (nativo, para testes)
-make test           # somente os testes unitarios
-make e2e            # teste de ponta a ponta em pseudo-terminal
-make test-install   # instalador em HOME temporario
-make check-app-zip  # gera o pacote ARM e valida dist/glosfiles.zip (App Installer)
-```
-
-`make verify-all` pula o pacote ARM com um aviso quando não encontra `qemu-arm-static` no `PATH`
-(ou `QEMU=...`) nem um compilador ARM (`ZIG=...` ou `zig`/`arm-linux-gnueabihf-g++` no `PATH`).
-Para gerar o binário ARM estático e os pacotes:
+For the full targets, packages and CI, in addition to the basics: `busybox` (installer with BusyBox
+`sh`), `shellcheck`, `zlib1g-dev` and network access for the real App Installer reader test to
+download the pinned commit's `app-installer.cpp` (or use `--source PATH`), plus `zip`, `unzip`,
+`file`, Zig 0.17.1 (or `g++-arm-linux-gnueabihf`) and `qemu-arm-static` to build and run the ARM
+binary.
 
 ```sh
-ZIG=/caminho/para/zig make package
-# ou: ./scripts/build-armhf.sh   e   ./scripts/package.sh
+make check-version  # checks the version matches across the documented files
+make check          # unit tests + pty + installer (sh)
+make test-sanitize  # unit tests + pty with AddressSanitizer and UBSan
+make test-busybox   # installer with sh and BusyBox utilities
+make verify-all     # all of the above + ARM/App Installer package if QEMU and ARM compiler exist
+make                # builds build/glosfiles (native, for tests)
+make test           # unit tests only
+make e2e            # pseudo-terminal end-to-end test
+make test-install   # installer in a temporary HOME
+make check-app-zip  # builds the ARM package and validates dist/glosfiles.zip (App Installer)
 ```
 
-O script usa **Zig 0.17.1** com alvo `arm-linux-musleabihf` (Cortex-A7). Se não houver Zig,
-tenta `arm-linux-gnueabihf-g++`. Os dois caminhos compilam com `-Wall -Wextra -Wpedantic -Werror`
-(assim como o `make` nativo). Saídas em `dist/` (fora do Git):
+`make verify-all` skips the ARM package with a warning unless it finds **both** `qemu-arm-static`
+in `PATH` (or `QEMU=...`) **and** an ARM compiler (`ZIG=...` or `zig`/`arm-linux-gnueabihf-g++` in
+`PATH`). To build the static ARM binary and the packages:
 
-- `glosfiles-armhf`: ELF32 ARM, EABI5, hard-float, estático, stripped.
-- `glosfiles.zip` e `.sha256`: pacote do App Installer (PR #103), com `app.puppy`, `icon.png` e o
-  binário, para copiar em `HOME/apps`.
-- `glosfiles-r36s.zip` e `.sha256`: pacote do instalador clássico para instalar no console.
-- `glosfiles-r36s/SHA256SUMS`: hash interno conferido pelo instalador clássico.
+```sh
+ZIG=/path/to/zig make package
+# or: ./scripts/build-armhf.sh   and   ./scripts/package.sh
+```
 
-`make check-app-zip` detecta `qemu-arm-static` no `PATH` (ou aceita `QEMU=/caminho`) e roda:
+The script uses **Zig 0.17.1** targeting `arm-linux-musleabihf` (Cortex-A7). If Zig is not
+available, it tries `arm-linux-gnueabihf-g++`. Both paths build with
+`-Wall -Wextra -Wpedantic -Werror` (just like native `make`). Outputs go to `dist/` (ignored by
+Git):
 
-- `tests/app_zip_test.py`, que reproduz as regras de inspeção do `app-installer.cpp` do PR #103
-  e, com QEMU, extrai o zip numa HOME temporária e executa `./glosfiles` a partir da pasta do
-  app, sem argumentos e com os overrides de desenvolvimento (dois cenários);
-- `tests/app_installer_real_test.py`, que baixa (ou lê via `--source`) o `app-installer.cpp` do
-  commit fixado, confere o SHA-256, compila o leitor C++ real com zlib e valida o `glosfiles.zip`
-  e um zip corrompido. Sem QEMU, o primeiro teste avisa e valida o pacote sem executar o binário
-  ARM.
+- `glosfiles-armhf`: ELF32 ARM, EABI5, hard-float, static, stripped.
+- `glosfiles.zip` and `.sha256`: App Installer package (PR #103), with `app.puppy`, `icon.png` and
+  the binary, to copy into `HOME/apps`.
+- `glosfiles-r36s.zip` and `.sha256`: classic installer package for installing on the console.
+- `glosfiles-r36s/SHA256SUMS`: internal hash checked by the classic installer.
 
-O workflow `.github/workflows/ci.yml` roda, a cada push e pull request, três jobs: `check`
-(versão, `make check`, ASan/UBSan e BusyBox), `shellcheck` (scripts POSIX) e `arm-package`
-(pacote ARM com Zig 0.17.1, execução sob QEMU e leitor real do App Installer). O portão de
-revisão em duas frentes está em [AGENTS.md](AGENTS.md) e no template de pull request.
+`make check-app-zip` detects `qemu-arm-static` in `PATH` (or accepts `QEMU=/path`) and runs:
 
-## Publicar uma versão
+- `tests/app_zip_test.py`, which reproduces PR #103's `app-installer.cpp` inspection rules and,
+  with QEMU, extracts the zip into a temporary HOME and runs `./glosfiles` from the app folder
+  in four runs (including reopening the app to validate the real `data/language` persistence);
+- `tests/app_installer_real_test.py`, which downloads (or reads via `--source`) the pinned
+  commit's `app-installer.cpp`, checks its SHA-256, compiles the real C++ reader with zlib and
+  validates `glosfiles.zip` and a corrupted zip. Without QEMU, the first test warns and validates
+  the package without executing the ARM binary.
 
-1. Atualize a versão em `src/main.cpp`, `packaging/app.puppy`,
-   `packaging/rootfs/package/glosfiles/glosfiles.mk`, `packaging/LEIA-ME.txt`, `README.md` e no
-   título de `REVISAO.md`; rode `make check-version`.
-2. Rode `make verify-all` e `QEMU=/caminho/qemu-arm-static ZIG=... make check-app-zip` (que também
-   gera `dist/glosfiles.zip` e `dist/glosfiles-r36s.zip`).
-3. Crie o commit, a tag (`git tag vX.Y.Z`) e envie para o GitHub.
-4. Crie a release no GitHub e anexe `dist/glosfiles.zip`, `glosfiles.zip.sha256`,
-   `glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` e `dist/glosfiles-armhf`.
+The `.github/workflows/ci.yml` workflow runs, on every push and pull request, three jobs: `check`
+(version, `make check`, ASan/UBSan and BusyBox), `shellcheck` (POSIX scripts) and `arm-package`
+(ARM package with Zig 0.17.1, execution under QEMU and the real App Installer reader). The
+two-front review gate is in [AGENTS.md](AGENTS.md) and in the pull request template.
 
-## Integração opcional no Buildroot
+## Publishing a release
 
-Não é necessária para instalar. Serve apenas para quem quiser incluir o app no firmware em um
-build futuro do goodluckOS. Os arquivos estão em `packaging/rootfs/package/glosfiles/`:
+1. Update the version in `src/main.cpp`, `packaging/app.puppy`,
+   `packaging/rootfs/package/glosfiles/glosfiles.mk`, `packaging/LEIA-ME.txt`,
+   `packaging/README.en.txt`, `README.md`, `README.pt-BR.md` and the title of `REVISAO.md`; run
+   `make check-version`.
+2. Run `make verify-all` and `QEMU=/path/qemu-arm-static ZIG=... make check-app-zip` (which also
+   generates `dist/glosfiles.zip` and `dist/glosfiles-r36s.zip`).
+3. Create the commit, the tag (`git tag vX.Y.Z`) and push to GitHub.
+4. Create the GitHub release and attach `dist/glosfiles.zip`, `glosfiles.zip.sha256`,
+   `glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` and `dist/glosfiles-armhf`.
 
-1. Copie a pasta para `rootfs/package/glosfiles/` no clone do goodluckOS.
-2. Registre `source "../package/glosfiles/Config.in"` em `rootfs/package/Config.in` e habilite
-   `BR2_PACKAGE_GLOSFILES=y` no defconfig.
-3. Adicione o atalho em `apps.puppy` com `COMMAND=/usr/bin/glosfiles`.
-4. Rode o build do rootfs normalmente. O pacote instala `/usr/bin/glosfiles` e depende apenas de
-   C++ já habilitado (`BR2_INSTALL_LIBSTDCPP`).
+## Optional Buildroot integration
 
-## Estrutura
+Not required for installation. It is only for anyone who wants to include the app in a future
+goodluckOS firmware build. The files are in `packaging/rootfs/package/glosfiles/`:
+
+1. Copy the folder to `rootfs/package/glosfiles/` in the goodluckOS clone.
+2. Register `source "../package/glosfiles/Config.in"` in `rootfs/package/Config.in` and enable
+   `BR2_PACKAGE_GLOSFILES=y` in the defconfig.
+3. Add the shortcut to `apps.puppy` with `COMMAND=/usr/bin/glosfiles`.
+4. Run the rootfs build as usual. The package installs `/usr/bin/glosfiles` and depends only on
+   C++ already enabled (`BR2_INSTALL_LIBSTDCPP`).
+
+## Layout
 
 ```text
-src/            codigo C++17 (app, canvas, fsops, policy, keyboard, input, pathutil, i18n, main)
+src/            C++17 code (app, canvas, fsops, policy, keyboard, input, pathutil, i18n, main)
 tests/          tests.cpp, pty_test.py, install_test.sh, check_version.py,
-                app_zip_test.py e app_installer_real_test.py
-scripts/        build-armhf.sh, package.sh e make_icon.py (gera o icone)
-packaging/      instalador clássico, apps.puppy.entry, LEIA-ME, app.puppy + icon.png do
-                App Installer, patch de ordem do launcher e arquivos opcionais do Buildroot
-.github/        workflow de CI e template de pull request com o portão de revisão
-AGENTS.md       guia curto: invariantes, comandos, ancora do App Installer e portão de revisão
-REVISAO.md      achados da revisao, correcoes e riscos residuais
+                app_zip_test.py and app_installer_real_test.py
+scripts/        build-armhf.sh, package.sh and make_icon.py (generates the icon)
+packaging/      classic installer, apps.puppy.entry, LEIA-ME (PT), README.en.txt (EN),
+                app.puppy + icon.png for the App Installer, launcher order patch and
+                optional Buildroot files
+.github/        CI workflow and pull request template with the review gate
+AGENTS.md       short guide (PT): invariants, commands, App Installer anchor and review gate
+REVISAO.md      review findings (PT), fixes and residual risks
+README.md       this English README; README.pt-BR.md is the Portuguese version
 ```
 
-## Limitações e o que falta verificar no aparelho real
+## Limitations and what still needs checking on real hardware
 
-- O pacote do App Installer (`glosfiles.zip`) foi validado contra as regras e o leitor C++ real
-  do `app-installer.cpp` no commit fixado do PR #103 e executado extraído em emulação; não foi
-  instalado pela tela do App Installer nem aberto pelo launcher do PR em um console. O PR #103
-  ainda não está na main do goodluckOS; se ele mudar, a âncora (commit e SHA-256 em `AGENTS.md`)
-  precisa ser revista antes de atualizar os testes.
-- **Não foi testado em um R36S físico.** A validação foi feita no servidor (nativo e com
-  AddressSanitizer/UBSan) e com o binário armhf sob QEMU. Ainda precisam de confirmação no
-  hardware: leitura do gamepad real, fonte/cores no console 640x480, montagem e remoção real do
-  TF-2 e velocidade de cópia em cartões SD.
-- O instalador foi testado em pastas temporárias com `sh`, `dash` e BusyBox `sh` (este último
-  automatizado em `make test-busybox` e no CI), não em uma partição FAT32 real do console. Em
-  FAT32, `chmod`/`chown` podem não ter efeito; as permissões vêm da montagem da HOME.
-- Falhas de leitura de pasta (`EIO` em `readdir`) são injetadas nos testes unitários para
-  listagem, tamanho, cópia, movida, remoção e renomeação; um erro real de I/O no kernel ou no
-  cartão SD não foi provocado.
-- A interface conta caracteres UTF-8, não a largura de coluna de CJK/emoji. Nomes com acentos
-  latinos funcionam; caracteres largos ou combinantes podem desalinhar a tela.
-- Falhas de I/O durante uma cópia comum podem deixar um temporário oculto `.glosfiles-*` na
-  pasta de destino. Uma cópia interrompida por queda de energia também pode deixá-lo; ele não
-  substitui o arquivo final.
-- Não há lixeira, seleção múltipla, área de transferência persistente, extração de arquivos,
-  visualização/edição de conteúdo nem progresso ao apagar pastas.
-- Nomes reservados do Windows/FAT (`CON`, `NUL`, `COM1` etc.) não são bloqueados.
-- A proteção contra links simbólicos usa `realpath` e operações sem seguir links; não há
-  isolamento contra um atacante local que altere pastas exatamente entre a checagem e a operação.
-- O limite de profundidade para copiar/apagar é de 64 níveis. Apagar uma árvore mais profunda é
-  recusado antes de remover qualquer arquivo.
+- The App Installer package (`glosfiles.zip`) was validated against the rules and real C++ reader
+  from PR #103's pinned `app-installer.cpp` commit and executed extracted under emulation; it was
+  not installed through the App Installer screen nor opened by the PR launcher on a console. PR
+  #103 is not in goodluckOS main yet; if it changes, the anchor (commit and SHA-256 in `AGENTS.md`)
+  must be reviewed before updating the tests.
+- **Not tested on a physical R36S.** Validation was done on the server (native and with
+  AddressSanitizer/UBSan) and with the armhf binary under QEMU. Still needing hardware confirmation:
+  real gamepad input, font/colours on the 640x480 console, real TF-2 mounting/removal and copy
+  speed on SD cards.
+- The installer was tested in temporary folders with `sh`, `dash` and BusyBox `sh` (the latter
+  automated in `make test-busybox` and CI), not on a real FAT32 console partition. On FAT32,
+  `chmod`/`chown` may have no effect; permissions come from how HOME is mounted.
+- Folder read errors (`EIO` from `readdir`) are injected in unit tests for listing, size, copy,
+  move, delete and rename; a real kernel or SD-card I/O error was not triggered.
+- The interface counts UTF-8 characters, not the display column width of CJK/emoji. Latin accented
+  names work; wide or combining characters may misalign the screen.
+- I/O failures during a regular copy may leave a hidden `.glosfiles-*` temporary file in the
+  destination folder. A copy interrupted by power loss may also leave one; it does not replace the
+  final file.
+- There is no trash bin, multi-selection, persistent clipboard, archive extraction, content
+  viewer/editor or progress while deleting folders.
+- Windows/FAT reserved names (`CON`, `NUL`, `COM1` etc.) are not blocked.
+- Symlink protection uses `realpath` and no-follow operations; there is no isolation against a
+  local attacker changing folders between the check and the operation.
+- Mount identity (TF-2) is revalidated during copy/move and before destructive steps, but a card
+  swap exactly between the check and the system call (or in the middle of a recursive removal)
+  is still a small residual window; see [REVISAO.md](REVISAO.md).
+- The depth limit for copying/deleting is 64 levels. Deleting a deeper tree is refused before
+  removing any file.
 
-## Registro
+## Changelog
 
-- **1.2.0 (2026-12-22):** feedback do uso real no R36S. Nome selecionado rola como letreiro
-  quando não cabe (sem perder linhas da lista); linha de ociosidade mostra tipo, tamanho e data
-  do item; interface em português e inglês no mesmo binário, com troca no menu Start, `--lang`,
-  `GLOSFILES_LANG` e persistência em `data/language`; ícone de pasta 192x128 no estilo dos
-  ícones do goodluckOS (o logo quadrado era cortado pelo launcher), usado tanto no pacote
-  clássico quanto no App Installer; patch opcional para o launcher colocar Applications abaixo
-  de System na instalação clássica. Testes novos para letreiro, linha de ociosidade, erros em
-  inglês, troca de idioma/persistência, ícone e desinstalação.
-- **1.1.0 (2026-12-22):** pacote `glosfiles.zip` no formato do App Installer do goodluckOS
-  (PR #103, branch `appInstaller`): `app.puppy` com `TERMINAL=1` e `COMMAND=./glosfiles`, ícone
-  `glos-logo-sm.png` do goodluckOS, binário estático. `scripts/package.sh` gera os dois pacotes
-  (e ignora `__pycache__`/`.pyc`); `tests/app_zip_test.py` valida o zip pelas regras do instalador
-  e executa o app extraído a partir da pasta do app; `tests/app_installer_real_test.py` compila o
-  leitor C++ real do commit fixado (`a7c9b18e14bdb46e25bd65d7373902e645c5ac12`, SHA-256 conferido)
-  e testa o zip e um zip corrompido. Revisão pós-entrega: `AGENTS.md` e template de PR com o
-  portão de revisão em duas frentes; CI com `check`, `shellcheck` e `arm-package` (QEMU + leitor
-  real); `-Werror` no build nativo e ARM; `make check-version`, `test-sanitize`, `test-busybox` e
-  `verify-all`; `check-app-zip` detecta `qemu-arm-static` no `PATH`; ponto de injeção de `EIO` em
-  `readdir` coberto por testes (591 verificações); título de `REVISAO.md` alinhado à versão.
-  Testes clássicos seguem passando. Não testado no console físico nem com o App
-  Installer/launcher compilados de verdade.
-- **1.0.2 (2026-12-22):** instalação sem OTG pelo leitor de cartão SD na partição HOME
-  (TF-1), com `--sd` no instalador e instruções para Windows, Linux e macOS; instalador
-  aceita `shasum`/`openssl` quando não há `sha256sum`. Testes do instalador cobrem o modo
-  cartão e a recusa de pasta errada.
-- **1.0.1 (2026-12-22):** revisão de código; correções de segurança e confiabilidade em
-  `fsops`, política de escrita, TF-2, renomeação, teclado virtual e terminal; instalador atômico
-  com SHA-256, atualização idempotente e desinstalação; testes portáveis e CI. Ver
-  [REVISAO.md](REVISAO.md).
-- **1.0.0 (2026-12-22):** versão inicial.
+- **1.2.0 (2026-12-22):** feedback from real R36S use. The selected name scrolls like a marquee
+  when it does not fit (without losing list lines); the idle line shows the item's type, size and
+  date; Portuguese and English interface in the same binary, with a Start menu toggle, `--lang`,
+  `GLOSFILES_LANG` and persistence in `data/language`; 192x128 folder icon in goodluckOS style
+  (the square logo used to be cropped by the launcher), used in both the classic package and the
+  App Installer; optional launcher patch to put Applications below System on the classic install.
+  New tests for the marquee, idle line, English errors, language switching/persistence, icon and
+  uninstall. Review fixes: safe rollback when cancelling an overwrite move between volumes, TF-2
+  identity revalidation during copy/move, private installer temporaries, FIFO-safe
+  `data/language`, full UTF-8 validation, translated `errno` errors and BOM/CRLF handling in
+  `apps.puppy`. Documentation now has English and Portuguese versions.
+- **1.1.0 (2026-12-22):** `glosfiles.zip` package in the goodluckOS App Installer format (PR #103,
+  branch `appInstaller`): `app.puppy` with `TERMINAL=1` and `COMMAND=./glosfiles`, goodluckOS
+  `glos-logo-sm.png` icon, static binary. `scripts/package.sh` generates both packages (ignoring
+  `__pycache__`/`.pyc`); `tests/app_zip_test.py` validates the zip against the installer rules and
+  runs the extracted app from the app folder; `tests/app_installer_real_test.py` compiles the real
+  C++ reader from the pinned commit (`a7c9b18e14bdb46e25bd65d7373902e645c5ac12`, SHA-256 checked)
+  and tests the zip and a corrupted zip. Post-delivery review: `AGENTS.md` and PR template with the
+  two-front review gate; CI with `check`, `shellcheck` and `arm-package` (QEMU + real reader);
+  `-Werror` in native and ARM builds; `make check-version`, `test-sanitize`, `test-busybox` and
+  `verify-all`; `check-app-zip` detects `qemu-arm-static` in `PATH`; `EIO` injection point in
+  `readdir` covered by tests (591 checks); `REVISAO.md` title aligned with the version. Classic
+  tests keep passing. Not tested on the physical console nor with a really compiled App
+  Installer/launcher.
+- **1.0.2 (2026-12-22):** OTG-free installation via SD card reader on the HOME partition (TF-1),
+  with `--sd` in the installer and instructions for Windows, Linux and macOS; installer accepts
+  `shasum`/`openssl` when `sha256sum` is missing. Installer tests cover card mode and refusing the
+  wrong folder.
+- **1.0.1 (2026-12-22):** code review; security and reliability fixes in `fsops`, write policy,
+  TF-2, rename, virtual keyboard and terminal; atomic installer with SHA-256, idempotent update and
+  uninstall; portable tests and CI. See [REVISAO.md](REVISAO.md).
+- **1.0.0 (2026-12-22):** initial version.
