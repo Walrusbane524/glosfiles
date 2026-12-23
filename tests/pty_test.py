@@ -3,6 +3,7 @@
 import fcntl
 import os
 import pty
+import re
 import select
 import shutil
 import struct
@@ -180,6 +181,42 @@ def run(binary, qemu=None):
         s.wait_for("Saves (RetroArch)", label="locais conteudo")
         s.send(b"\x1b", pause=0.25)
 
+        # Renomear: PageUp/PageDown (L1/R1) movem o cursor e ele pisca.
+        s.send(b"\x1b[B")
+        s.wait_for("Selecionado: alfa.txt", label="selecao alfa para renomear")
+        s.send(b"m")
+        s.wait_for("Renomear", label="menu com renomear")
+        s.send(b"\x1b[B", pause=0.08)
+        s.send(b"\x1b[B", pause=0.08)
+        s.send(b"\r")
+        s.wait_for("Novo nome:", label="teclado de renomear")
+        s.wait_for("alfa.txt|", label="cursor visivel no nome")
+        s.send(b"\x1b[5~")
+        s.wait_for("alfa.tx|t", label="PageUp/L1 move o cursor para a esquerda")
+        s.send(b"\x1b[6~")
+        s.wait_for("alfa.txt|", label="PageDown/R1 move o cursor para a direita")
+        strip_ansi = lambda text: re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text)
+        s.mark = len(s.text)
+        deadline = time.time() + 3.0
+        saw_hidden = False
+        while time.time() < deadline:
+            s.read_for(0.1)
+            if "| alfa.txt " in strip_ansi(s.text[s.mark:]):
+                saw_hidden = True
+                break
+        assert saw_hidden, "cursor nao apagou no piscar"
+        s.mark = len(s.text)
+        deadline = time.time() + 3.0
+        saw_visible = False
+        while time.time() < deadline:
+            s.read_for(0.1)
+            if "| alfa.txt|" in strip_ansi(s.text[s.mark:]):
+                saw_visible = True
+                break
+        assert saw_visible, "cursor nao voltou depois de piscar"
+        s.send(b"\x1b", pause=0.25)
+        s.wait_for("Operacao cancelada.", label="cancelou renomear")
+
         # Sair pelo menu (Up da primeira opcao vai para a ultima)
         s.send(b"m")
         s.wait_for("Menu", label="menu para sair")
@@ -281,7 +318,7 @@ def run_english(binary, qemu=None):
         shutil.copy2(binary, app_copy)
         os.chmod(app_copy, 0o755)
         with open(os.path.join(app_dir, "app.puppy"), "w") as f:
-            f.write("[ENTRY]\nNAME=Explorador de Arquivos\nCOMMAND=./glosfiles\n")
+            f.write("[ENTRY]\nNAME=glosfiles\nCOMMAND=./glosfiles\n")
         env4 = base_env(home)
         cmd4 = prefix + [app_copy, "--path", home, "--other", other, "--allow-write", tmp]
         s4 = Session(cmd4, env4)
@@ -324,7 +361,7 @@ def run_english(binary, qemu=None):
         shutil.copy2(binary, app_fifo_bin)
         os.chmod(app_fifo_bin, 0o755)
         with open(os.path.join(app_fifo, "app.puppy"), "w") as f:
-            f.write("[ENTRY]\nNAME=Explorador de Arquivos\nCOMMAND=./glosfiles\n")
+            f.write("[ENTRY]\nNAME=glosfiles\nCOMMAND=./glosfiles\n")
         fifo_path = os.path.join(app_fifo, "data", "language")
         os.mkfifo(fifo_path)
         env4b = base_env(home)

@@ -1,4 +1,4 @@
-File Explorer for goodluckOS (R36S) - version 1.2.0
+glosfiles for goodluckOS (R36S) - version 1.2.0
 ===================================================
 
 This package installs without rebuilding goodluckOS. There is also the
@@ -46,7 +46,7 @@ Installing WITHOUT OTG through an SD card reader (TF-1):
          copy apps.puppy.entry to the root of HOME and rename the copy to
          apps.puppy.
   5. Eject the card, put it back in the console and power it on. Open the Puppy
-     menu again; the app appears under Applications > Explorador de Arquivos.
+     menu again; the app appears under Applications > glosfiles.
 
 Installing through OTG (MTP/SSH) or downloading on the console:
   1. Copy the zip to /home/player/ (MTP or scp) or download it on the console:
@@ -56,7 +56,7 @@ Installing through OTG (MTP/SSH) or downloading on the console:
        unzip -oq glosfiles-r36s.zip -d glosfiles-install
        sh glosfiles-install/glosfiles-r36s/instalar-no-console.sh
   3. Open the Puppy menu again (or restart). The app appears under
-     Applications as "Explorador de Arquivos".
+     Applications as "glosfiles".
 
 Updating: run the installer again with the new package. It replaces the binary
 and icon and updates the shortcut without duplicating the entry. When using the
@@ -90,7 +90,7 @@ Controls:
   B ............................... goes back to previous folder / cancels
   X ............................... copies the selected item to the other panel
   Y ............................... moves the selected item to the other panel
-  L / R ........................... page up / down
+  L1 / R1 (L / R) ................. page up / down; moves the text cursor while typing
   Select .......................... places menu (Home, ROMs, Saves, TF-2, Root)
   Start ........................... actions menu (Rename, New folder, Delete, Language...)
 

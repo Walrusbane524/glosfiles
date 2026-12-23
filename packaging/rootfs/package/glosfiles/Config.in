@@ -2,5 +2,5 @@ config BR2_PACKAGE_GLOSFILES
 	bool "glosfiles"
 	depends on BR2_INSTALL_LIBSTDCPP
 	help
-	  Explorador de arquivos em modo texto controlado pelo gamepad,
-	  feito para o Puppy e para o goodluckOS.
+	  Gamepad-controlled text-mode file explorer, made for Puppy and
+	  goodluckOS.

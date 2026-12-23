@@ -1,7 +1,7 @@
 [ENTRY]
 CATEGORY=Applications
-NAME=Explorador de Arquivos
-DESCRIPTION=Navegue e gerencie arquivos com o gamepad
+NAME=glosfiles
+DESCRIPTION=Browse and manage files with the gamepad
 TERMINAL=1
 COMMAND=/home/player/glosfiles/glosfiles
 ICON=/home/player/glosfiles/icon.png

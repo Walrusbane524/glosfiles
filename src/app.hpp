@@ -36,9 +36,10 @@ public:
     bool handle(Action action);
     // Verificacao periodica (TF-2 removido). Retorna true se mudou.
     bool tick();
-    // Animacao do letreiro do nome selecionado (so redesenha quando anda).
+    // Animacao do letreiro do nome selecionado e do cursor do teclado.
     bool tickAnimation(uint64_t nowMs);
     bool animatingDetail() const;
+    bool animating() const;
     void draw(Canvas& canvas) const;
 
     Lang language() const { return lang_; }
@@ -166,6 +167,9 @@ private:
     std::string detailAnimKey_;
     uint64_t detailStartMs_ = 0;
     int detailOffset_ = 0;
+    uint64_t kbBlinkStartMs_ = 0;
+    bool kbBlinkInit_ = false;
+    bool kbCursorVisible_ = true;
 
     void refreshPanel(int idx, const std::string& selectName = "");
     void refreshBoth(const std::string& selectLeft = "", const std::string& selectRight = "");
@@ -193,6 +197,7 @@ private:
     void showHelp();
     void openRename();
     void openNewFolder();
+    void resetKeyboardBlink();
     void submitKeyboard();
     void toggleLanguage();
     const char* T(const char* pt, const char* en) const { return i18n::tr(lang_, pt, en); }

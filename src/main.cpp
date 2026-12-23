@@ -205,7 +205,8 @@ void printHelp(Lang lang) {
             << "  --version           show version\n"
             << "  --help              show this help\n\n"
             << "Controls: D-pad/stick moves; A opens; B goes back; X copies;\n"
-            << "Y moves; L/R pages; Select opens places; Start opens the actions menu.\n";
+            << "Y moves; L/R pages (or moves the text cursor when typing);\n"
+            << "Select opens places; Start opens the actions menu.\n";
         return;
     }
     std::cout
@@ -222,7 +223,8 @@ void printHelp(Lang lang) {
         << "  --version           mostra a versao\n"
         << "  --help              mostra esta ajuda\n\n"
         << "Controles: D-pad/stick move; A abre; B volta; X copia;\n"
-        << "Y move; L/R pagina; Select locais; Start menu de acoes.\n";
+        << "Y move; L/R pagina (ou move o cursor do texto ao digitar);\n"
+        << "Select locais; Start menu de acoes.\n";
 }
 
 }  // namespace
@@ -420,7 +422,7 @@ int main(int argc, char* argv[]) {
             app.setTerminalSize(cols, rows);
             repaint();
         }
-        int waitMs = app.animatingDetail() ? 80 : 200;
+        int waitMs = app.animating() ? 80 : 200;
         std::vector<Action> actions = input.wait(waitMs);
         bool changed = false;
         for (Action a : actions) {

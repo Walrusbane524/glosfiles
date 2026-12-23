@@ -24,6 +24,9 @@ constexpr uint64_t kMarqueeStartMs = 1800;
 constexpr uint64_t kMarqueeStepMs = 120;
 constexpr uint64_t kMarqueeEndMs = 1200;
 
+// Cursor do teclado virtual: visivel/apagado a cada meio segundo.
+constexpr uint64_t kCursorBlinkMs = 530;
+
 std::vector<std::string> wrapText(const std::string& text, size_t width) {
     std::vector<std::string> out;
     if (width < 1) width = 1;
@@ -71,12 +74,14 @@ std::string centerText(const std::string& s, int width) {
     return std::string(left, ' ') + s + std::string(right, ' ');
 }
 
-// Campo do teclado virtual: texto com o cursor '|' sempre visivel. Se o nome
-// nao couber, a janela rola para a esquerda ate o cursor aparecer.
-std::string fieldAroundCaret(const std::string& text, size_t caret, size_t width) {
+// Campo do teclado virtual: texto com o cursor '|' quando visivel (no blink a
+// celula vira espaco). Se o nome nao couber, a janela rola para a esquerda ate
+// o cursor aparecer, sem mudar de posicao quando o cursor pisca.
+std::string fieldAroundCaret(const std::string& text, size_t caret, size_t width,
+                             bool showCursor) {
     if (width == 0) return std::string();
     if (caret > text.size()) caret = text.size();
-    std::string marked = text.substr(0, caret) + "|" + text.substr(caret);
+    std::string marked = text.substr(0, caret) + (showCursor ? "|" : " ") + text.substr(caret);
     if (pathutil::displayWidth(marked) <= width) return pathutil::padRight(marked, width);
     size_t caretCol = pathutil::displayWidth(text.substr(0, caret));
     size_t start = (caretCol >= width) ? caretCol - width + 1 : 0;
@@ -668,7 +673,7 @@ void App::showHelp() {
             "  B  back to parent folder",
             "  X  copy to other panel",
             "  Y  move to other panel",
-            "  L / R  page up/down",
+            "  L / R  page up/down (text cursor while typing)",
             "  Select  places menu",
             "  Start  actions menu (incl. language)",
             "",
@@ -685,7 +690,7 @@ void App::showHelp() {
             "  B  volta para a pasta anterior",
             "  X  copia para o outro painel",
             "  Y  move para o outro painel",
-            "  L / R  pagina para cima/baixo",
+            "  L / R  pagina para cima/baixo (cursor do texto ao digitar)",
             "  Select  menu de locais",
             "  Start  menu de acoes (inclui idioma)",
             "",
@@ -705,6 +710,7 @@ void App::openRename() {
     kbError_.clear();
     kbPurpose_ = KbPurpose::Rename;
     kbTarget_ = selectedPath(active_);
+    resetKeyboardBlink();
     mode_ = Mode::Keyboard;
 }
 
@@ -721,25 +727,45 @@ void App::openNewFolder() {
     kbError_.clear();
     kbPurpose_ = KbPurpose::NewFolder;
     kbTarget_ = panels_[active_].path;
+    resetKeyboardBlink();
     mode_ = Mode::Keyboard;
+}
+
+void App::resetKeyboardBlink() {
+    kbBlinkStartMs_ = 0;
+    kbBlinkInit_ = false;
+    kbCursorVisible_ = true;
 }
 
 bool App::handleKeyboard(Action a) {
     switch (a) {
         case Action::Up:
             kb_.moveUp();
+            resetKeyboardBlink();
             return true;
         case Action::Down:
             kb_.moveDown();
+            resetKeyboardBlink();
             return true;
         case Action::Left:
             kb_.moveLeft();
+            resetKeyboardBlink();
             return true;
         case Action::Right:
             kb_.moveRight();
+            resetKeyboardBlink();
+            return true;
+        case Action::PageUp:
+            kb_.caretLeft();
+            resetKeyboardBlink();
+            return true;
+        case Action::PageDown:
+            kb_.caretRight();
+            resetKeyboardBlink();
             return true;
         case Action::Ok: {
             KbResult r = kb_.activate();
+            resetKeyboardBlink();
             if (r == KbResult::Submit) {
                 submitKeyboard();
             } else if (r == KbResult::Cancel) {
@@ -753,6 +779,7 @@ bool App::handleKeyboard(Action a) {
             mode_ = Mode::Main;
             message_ = T("Operacao cancelada.", "Operation cancelled.");
             messageIsError_ = false;
+            resetKeyboardBlink();
             return true;
         default:
             return false;
@@ -875,7 +902,28 @@ bool App::animatingDetail() const {
     return pathutil::displayWidth(detailLineText()) > static_cast<size_t>(viewCols_ < 1 ? 1 : viewCols_);
 }
 
+bool App::animating() const {
+    return animatingDetail() || mode_ == Mode::Keyboard;
+}
+
 bool App::tickAnimation(uint64_t nowMs) {
+    if (mode_ == Mode::Keyboard) {
+        detailAnimKey_.clear();
+        detailOffset_ = 0;
+        if (!kbBlinkInit_) {
+            kbBlinkInit_ = true;
+            kbBlinkStartMs_ = nowMs;
+            kbCursorVisible_ = true;
+            return false;
+        }
+        uint64_t elapsed = nowMs >= kbBlinkStartMs_ ? nowMs - kbBlinkStartMs_ : 0;
+        bool visible = ((elapsed / kCursorBlinkMs) % 2ULL) == 0;
+        if (visible != kbCursorVisible_) {
+            kbCursorVisible_ = visible;
+            return true;
+        }
+        return false;
+    }
     if (mode_ != Mode::Main || progress_.active) {
         detailAnimKey_.clear();
         detailOffset_ = 0;
@@ -1428,7 +1476,8 @@ void App::drawKeyboard(Canvas& c) const {
     std::string full = kb_.text();
     size_t caret = kb_.caret();
     if (caret > full.size()) caret = full.size();
-    std::string shown = fieldAroundCaret(full, caret, static_cast<size_t>(innerW));
+    std::string shown = fieldAroundCaret(full, caret, static_cast<size_t>(innerW),
+                                         kbCursorVisible_);
     c.fillRect(tx, y + 2, innerW, 1, ' ', ST_INVERSE);
     c.text(tx, y + 2, shown, ST_INVERSE, innerW);
 
@@ -1469,8 +1518,8 @@ void App::drawKeyboard(Canvas& c) const {
     }
     if (y + 10 < y + boxH - 1) {
         c.text(tx, y + 10,
-               pathutil::fitRight(T("A Teclar  B Cancelar  Setas navegam",
-                                    "A Type  B Cancel  Arrows move"),
+               pathutil::fitRight(T("A Teclar  B Cancelar  Setas navegam  L1/R1 cursor",
+                                    "A Type  B Cancel  Arrows move  L1/R1 cursor"),
                                   static_cast<size_t>(innerW)),
                ST_DIM, innerW);
     }

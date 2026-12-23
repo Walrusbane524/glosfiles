@@ -28,14 +28,14 @@ do launcher.
    O instalador confere o pacote inteiro (CRC de cada arquivo, nomes, espaço livre), extrai para
    `HOME/apps/glosfiles` e apaga o zip.
 4. Volte ao launcher: o app aparece na linha **Apps** (logo abaixo de System) como
-   **Explorador de Arquivos**, com o ícone de pasta 192x128. Para abrir, pressione **A**.
+   **glosfiles**, com o ícone de pasta 192x128. Para abrir, pressione **A**.
 5. Para fechar: menu **Start > Sair**, ou **START + SELECT** (fecha qualquer app pelo `appctl`;
    o glosfiles trata o `SIGTERM` restaurando o terminal).
 
 Atualizar: copie o zip novo para `HOME/apps` e instale de novo; o instalador troca a pasta do app
 e preserva um `data/` existente, que é onde o glosfiles guarda o idioma escolhido
 (`data/language`). A desinstalação remove a pasta inteira do app. Desinstalar: no App
-Installer, na aba de apps instalados, escolha **Explorador de Arquivos**. Se você já usa a
+Installer, na aba de apps instalados, escolha **glosfiles**. Se você já usa a
 instalação clássica em `/home/player/glosfiles`, desinstale-a antes com
 `sh instalar-no-console.sh --uninstall` para não ficar com duas entradas no launcher.
 
@@ -45,8 +45,8 @@ O que o launcher faz com este pacote: `COMMAND=./glosfiles` roda com a pasta
 
 ```ini
 [ENTRY]
-NAME=Explorador de Arquivos
-DESCRIPTION=Navegue e gerencie arquivos com o gamepad
+NAME=glosfiles
+DESCRIPTION=Browse and manage files with the gamepad
 COMMAND=./glosfiles
 ICON=icon.png
 VERSION=1.2.0
@@ -107,7 +107,7 @@ Funciona mesmo quando o USB/OTG do console não conecta ao PC. A partição HOME
      unidade HOME e renomeie a cópia para `apps.puppy`. Assim o arquivo fica sem BOM.
    - Não substitua as entradas que já existem no menu; só acrescente o bloco novo.
 5. Ejete o cartão com segurança, recoloque no console e ligue. Abra o menu do Puppy de novo
-   e entre em **Applications > Explorador de Arquivos**.
+   e entre em **Applications > glosfiles**.
 
 ### Opção B: por MTP ou SSH (quando o OTG funciona)
 
@@ -133,7 +133,7 @@ sh glosfiles-install/glosfiles-r36s/instalar-no-console.sh
 ```
 
 Depois de qualquer uma das opções, abra o menu do Puppy de novo (ou reinicie o console) e
-entre em **Applications > Explorador de Arquivos**. O instalador confere o SHA-256 do
+entre em **Applications > glosfiles**. O instalador confere o SHA-256 do
 binário antes de copiar.
 
 > Enquanto o repositório estiver privado, o download sem login (como o `wget` da Opção C)
@@ -164,7 +164,7 @@ Enquanto a rede USB está ativa, o MTP fica desligado. `usb-mode.sh mtp` volta a
   bloco do app em `apps.puppy` é atualizado sem duplicar a entrada.
 - **Desinstalar:** rode `sh instalar-no-console.sh --uninstall` dentro da pasta extraída
   (ou `--uninstall --sd /media/$USER/HOME` pelo cartão). Isso remove o binário, o ícone, o
-  idioma salvo e somente o bloco do Explorador de Arquivos; os demais apps são preservados.
+  idioma salvo e somente o bloco do glosfiles; os demais apps são preservados.
 
 O instalador clássico também copia `icon.png` (pasta branca em traço fino sobre transparente,
 192x128) e aponta `ICON=/home/player/glosfiles/icon.png` no `apps.puppy`. O launcher desenha
@@ -180,7 +180,7 @@ maior e acabava cortado em cima e embaixo.
 | Voltar / cancelar | B (físico) | Esc |
 | Copiar selecionado para o outro painel | X | X |
 | Mover selecionado para o outro painel | Y | Y |
-| Página anterior / próxima | L / R | Page Up / Page Down |
+| Página anterior / próxima; mover o cursor no texto ao digitar | L1 / R1 (L / R) | Page Up / Page Down |
 | Menu de locais | Select | Tab |
 | Menu de ações / sair | Start | M |
 
@@ -226,7 +226,9 @@ rotação para `Apps`), mas o launcher recompilado não foi executado neste ambi
 
 ### Teclado virtual
 
-- Números, letras, `- _ . /`, espaço, apagar, limpar, `<` / `>` para mover o cursor, OK e cancelar.
+- Números, letras, `- _ . /`, espaço, apagar, limpar, `<` / `>` ou L1 / R1 (botões L / R; Page Up /
+  Page Down no teclado do PC) para mover o cursor no texto, OK e cancelar.
+- O cursor de texto pisca durante a edição, para não ser confundido com letras.
 - **SHIFT** alterna maiúsculas/minúsculas; **123 / ABC** alterna para a página de símbolos.
 - Nomes inválidos são recusados com aviso: vazio, `.`, `..`, `/`, caracteres de controle e, em
   FAT/exFAT, `<>:"/\|?*`, ponto final e espaços nas pontas.
@@ -387,6 +389,10 @@ README.md       documentação em inglês; README.pt-BR.md é a versão em portu
 
 ## Registro
 
+- **Melhorias pós-1.2.0 (2026-12-23, issues #1, #2 e #3):** L1/R1 movem o cursor do texto ao
+  renomear ou criar pasta; o cursor de texto pisca durante a edição; o launcher e o App Installer
+  mostram o app como `glosfiles` com a descrição em inglês `Browse and manage files with the
+  gamepad`, e o instalador clássico migra a entrada antiga `Explorador de Arquivos`.
 - **1.2.0 (2026-12-22):** feedback do uso real no R36S. Nome selecionado rola como letreiro
   quando não cabe (sem perder linhas da lista); linha de ociosidade mostra tipo, tamanho e data
   do item; interface em português e inglês no mesmo binário, com troca no menu Start, `--lang`,

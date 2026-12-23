@@ -33,7 +33,8 @@ if HERE not in sys.path:
 sys.dont_write_bytecode = True  # nao deixar tests/__pycache__ no repositorio
 
 FOLDER = "glosfiles"
-APP_NAME = "Explorador de Arquivos"
+APP_NAME = "glosfiles"
+APP_DESCRIPTION = "Browse and manage files with the gamepad"
 BIN_NAME = "glosfiles"
 ICON_NAME = "icon.png"
 KB = 1024
@@ -245,7 +246,8 @@ def validate(zip_path):
     need(m.get("TERMINAL"), "app.puppy: TERMINAL=1 ausente (app de terminal)")
     need(m.get("VERSION") and all(x.isdigit() for x in m["VERSION"].split(".")) and
          len(m["VERSION"].split(".")) == 3, "app.puppy: VERSION invalida: %r" % m.get("VERSION"))
-    need(m.get("DESCRIPTION"), "app.puppy: DESCRIPTION ausente")
+    need(m.get("DESCRIPTION") == APP_DESCRIPTION,
+         "app.puppy: DESCRIPTION inesperada: %r" % m.get("DESCRIPTION"))
     print("ok    app.puppy: NAME=%s VERSION=%s COMMAND=%s TERMINAL=%s" %
           (m["NAME"], m["VERSION"], m["COMMAND"], m["TERMINAL"]))
 

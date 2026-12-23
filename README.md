@@ -27,14 +27,14 @@ works on a goodluckOS build that already has the App Installer and the launcher 
    confirmation). The installer checks the whole package (each file's CRC, names, free space),
    extracts it to `HOME/apps/glosfiles` and deletes the zip.
 4. Go back to the launcher: the app appears in the **Apps** row (right below System) as
-   **Explorador de Arquivos**, with the 192x128 folder icon. Press **A** to open it.
+   **glosfiles**, with the 192x128 folder icon. Press **A** to open it.
 5. To close it: **Start > Exit** menu, or **START + SELECT** (closes any app through `appctl`;
    glosfiles handles `SIGTERM` by restoring the terminal).
 
 To update: copy the new zip to `HOME/apps` and install it again; the installer replaces the app
 folder and preserves an existing `data/` folder, where glosfiles stores the chosen language
 (`data/language`). Uninstalling removes the entire app folder. To uninstall: in the App Installer,
-on the installed apps tab, choose **Explorador de Arquivos**. If you already use the classic
+on the installed apps tab, choose **glosfiles**. If you already use the classic
 installation in `/home/player/glosfiles`, uninstall it first with
 `sh instalar-no-console.sh --uninstall` so you do not end up with two launcher entries.
 
@@ -44,8 +44,8 @@ hands `/dev/tty1` to the app. The zip's `app.puppy` is (the source file has comm
 
 ```ini
 [ENTRY]
-NAME=Explorador de Arquivos
-DESCRIPTION=Navegue e gerencie arquivos com o gamepad
+NAME=glosfiles
+DESCRIPTION=Browse and manage files with the gamepad
 COMMAND=./glosfiles
 ICON=icon.png
 VERSION=1.2.0
@@ -106,7 +106,7 @@ partition is FAT32 and lives on the **TF-1 card** (the system card); on the cons
      HOME drive and rename the copy to `apps.puppy`. This way the file has no BOM.
    - Do not replace existing entries in the menu; only append the new block.
 5. Safely eject the card, put it back in the console and power it on. Open the Puppy menu again
-   and go to **Applications > Explorador de Arquivos**.
+   and go to **Applications > glosfiles**.
 
 ### Option B: through MTP or SSH (when OTG works)
 
@@ -132,7 +132,7 @@ sh glosfiles-install/glosfiles-r36s/instalar-no-console.sh
 ```
 
 After any of the options, open the Puppy menu again (or restart the console) and go to
-**Applications > Explorador de Arquivos**. The installer checks the binary's SHA-256 before
+**Applications > glosfiles**. The installer checks the binary's SHA-256 before
 copying.
 
 > While the repository is private, an unauthenticated download (such as `wget` in Option C) does
@@ -163,7 +163,7 @@ so yet. While USB networking is active, MTP is off. `usb-mode.sh mtp` switches b
   block in `apps.puppy` is updated without duplicating the entry.
 - **Uninstall:** run `sh instalar-no-console.sh --uninstall` inside the extracted folder (or
   `--uninstall --sd /media/$USER/HOME` through the card reader). This removes the binary, the
-  icon, the saved language and only the Explorador de Arquivos block; all other apps are kept.
+  icon, the saved language and only the glosfiles block; all other apps are kept.
 
 The classic installer also copies `icon.png` (a white folder in a thin outline on a transparent
 background, 192x128) and sets `ICON=/home/player/glosfiles/icon.png` in `apps.puppy`. The launcher
@@ -179,7 +179,7 @@ and had its top and bottom cropped.
 | Back / cancel | B (physical) | Esc |
 | Copy selected item to the other panel | X | X |
 | Move selected item to the other panel | Y | Y |
-| Previous / next page | L / R | Page Up / Page Down |
+| Previous / next page; move the text cursor while typing | L1 / R1 (L / R) | Page Up / Page Down |
 | Places menu | Select | Tab |
 | Actions menu / exit | Start | M |
 
@@ -224,7 +224,9 @@ rotation for `Apps`), but the rebuilt launcher was not executed in this environm
 
 ### Virtual keyboard
 
-- Numbers, letters, `- _ . /`, space, delete, clear, `<` / `>` to move the cursor, OK and cancel.
+- Numbers, letters, `- _ . /`, space, delete, clear, `<` / `>` or L1 / R1 (L / R buttons; Page Up /
+  Page Down on a PC keyboard) to move the cursor inside the text, OK and cancel.
+- The text cursor blinks while editing, so it is easy to distinguish from letters.
 - **SHIFT** toggles upper/lower case; **123 / ABC** switches to the symbols page.
 - Invalid names are refused with a warning: empty, `.`, `..`, `/`, control characters and, on
   FAT/exFAT, `<>:"/\|?*`, trailing dots and leading/trailing spaces.
@@ -385,6 +387,10 @@ README.md       this English README; README.pt-BR.md is the Portuguese version
 
 ## Changelog
 
+- **Post-1.2.0 improvements (2026-12-23, issues #1, #2 and #3):** L1/R1 move the text cursor
+  while renaming or creating a folder; the text cursor blinks while editing; the launcher and App
+  Installer show the app as `glosfiles` with the English description `Browse and manage files
+  with the gamepad`, and the classic installer migrates the old `Explorador de Arquivos` entry.
 - **1.2.0 (2026-12-22):** feedback from real R36S use. The selected name scrolls like a marquee
   when it does not fit (without losing list lines); the idle line shows the item's type, size and
   date; Portuguese and English interface in the same binary, with a Start menu toggle, `--lang`,

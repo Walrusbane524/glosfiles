@@ -1,5 +1,5 @@
 #!/bin/sh
-# Instala, atualiza ou remove o Explorador de Arquivos no goodluckOS.
+# Instala, atualiza ou remove o glosfiles no goodluckOS.
 # Nao precisa de root, compilador nem rebuild do sistema operacional.
 # Uso normal (dentro do console):
 #   sh instalar-no-console.sh
@@ -11,7 +11,9 @@
 #   sh instalar-no-console.sh --uninstall
 set -eu
 
-APP_NAME="Explorador de Arquivos"
+APP_NAME="glosfiles"
+LEGACY_APP_NAME="Explorador de Arquivos"
+APP_DESCRIPTION="Browse and manage files with the gamepad"
 MARK_BEGIN="# glosfiles: inicio"
 MARK_END="# glosfiles: fim"
 HOME_DIR="/home/player"
@@ -35,7 +37,7 @@ Sem opcoes, instala em /home/player e adiciona o atalho em
                 por exemplo /media/$USER/HOME). O atalho aponta para
                 /home/player, como dentro do console; nao precisa de OTG.
                 Use tambem com --uninstall.
-  --uninstall   remove o binario e o atalho do Explorador de Arquivos
+  --uninstall   remove o binario e o atalho do glosfiles
   --home DIR    usa outra pasta no lugar de /home/player (para testes)
   --help        mostra esta ajuda
 EOF
@@ -157,7 +159,7 @@ fix_owner() {
 # o nosso NAME. As demais entradas de apps.puppy sao preservadas.
 remove_entry() {
     bom="$(printf '\357\273\277')"
-    LC_ALL=C awk -v begin="$MARK_BEGIN" -v end="$MARK_END" -v name="$APP_NAME" -v bom="$bom" '
+    LC_ALL=C awk -v begin="$MARK_BEGIN" -v end="$MARK_END" -v name="$APP_NAME" -v legacy="$LEGACY_APP_NAME" -v bom="$bom" '
         function flush() {
             if (buf == "") return
             if (!skip) printf "%s", buf
@@ -183,7 +185,8 @@ remove_entry() {
                 next
             }
             buf = buf $0 ORS
-            if (inentry && clean ~ ("^[ \t]*NAME=" name "[ \t]*$")) skip = 1
+            if (inentry && (clean ~ ("^[ \t]*NAME=" name "[ \t]*$") ||
+                            clean ~ ("^[ \t]*NAME=" legacy "[ \t]*$"))) skip = 1
         }
         END { flush() }
     ' "$1" > "$2"
@@ -209,7 +212,7 @@ if [ "$ACTION" = "uninstall" ]; then
         else
             rm -f "$TMP_APPS"
             TMP_APPS=""
-            echo "Nenhum atalho do Explorador de Arquivos em $APPS_FILE."
+            echo "Nenhum atalho do glosfiles em $APPS_FILE."
         fi
     fi
     if [ -f "$DEST_BIN" ]; then
@@ -332,7 +335,7 @@ fi
     printf '[ENTRY]\n'
     printf 'CATEGORY=Applications\n'
     printf 'NAME=%s\n' "$APP_NAME"
-    printf 'DESCRIPTION=Navegue e gerencie arquivos com o gamepad\n'
+    printf 'DESCRIPTION=%s\n' "$APP_DESCRIPTION"
     printf 'TERMINAL=1\n'
     printf 'COMMAND=%s\n' "$TARGET_HOME/glosfiles/glosfiles"
     printf 'ICON=%s/glosfiles/icon.png\n' "$TARGET_HOME"
@@ -362,5 +365,5 @@ if [ "$HOME_OPTION" = "sd" ]; then
     echo "Instalando no cartao montado em $HOME_DIR (atalho para /home/player/glosfiles/glosfiles)."
 fi
 echo "Instalado em $DEST_BIN"
-echo "Abra o menu do Puppy de novo (ou reinicie o console) e escolha Applications > Explorador de Arquivos."
+echo "Abra o menu do Puppy de novo (ou reinicie o console) e escolha Applications > glosfiles."
 echo "Para remover depois: sh \"$0\" --uninstall$(if [ "$HOME_OPTION" = "sd" ]; then printf ' --sd "%s"' "$HOME_DIR"; elif [ "$HOME_OPTION" = "home" ]; then printf ' --home "%s"' "$HOME_DIR"; fi)"

@@ -15,7 +15,7 @@ fail() {
 
 count_name() {
     [ -f "$1" ] || { echo 0; return; }
-    grep -c '^NAME=Explorador de Arquivos$' "$1" 2>/dev/null || true
+    grep -c '^NAME=glosfiles$' "$1" 2>/dev/null || true
 }
 
 count_backups() {
@@ -46,6 +46,8 @@ cmp -s "$STAGE/glosfiles/glosfiles" "$HOME1/glosfiles/glosfiles" || fail "binari
 [ -x "$HOME1/glosfiles/glosfiles" ] || fail "binario sem permissao de execucao"
 cmp -s "$STAGE/glosfiles/icon.png" "$HOME1/glosfiles/icon.png" || fail "icone nao foi copiado"
 [ "$(count_name "$HOME1/apps.puppy")" = "1" ] || fail "entrada propria deveria aparecer uma vez"
+grep -q '^NAME=glosfiles$' "$HOME1/apps.puppy" || fail "nome do app deveria ser glosfiles"
+grep -q '^DESCRIPTION=Browse and manage files with the gamepad$' "$HOME1/apps.puppy" || fail "descricao do app deveria estar em ingles"
 grep -q '^NAME=Outro App$' "$HOME1/apps.puppy" || fail "entrada de outro app foi perdida"
 grep -q '^COMMAND=outro$' "$HOME1/apps.puppy" || fail "comando de outro app foi alterado"
 grep -q "^COMMAND=$HOME1/glosfiles/glosfiles$" "$HOME1/apps.puppy" || fail "comando do app incorreto"
@@ -135,6 +137,7 @@ COMMAND=jogo
 EOF
 sh "$STAGE/instalar-no-console.sh" --home "$HOME3" > "$TMP/out7.log"
 [ "$(count_name "$HOME3/apps.puppy")" = "1" ] || fail "bloco antigo foi duplicado"
+grep -q '^NAME=Explorador de Arquivos$' "$HOME3/apps.puppy" && fail "nome antigo nao foi migrado para glosfiles"
 grep -q '^COMMAND=/caminho/antigo/glosfiles$' "$HOME3/apps.puppy" && fail "comando antigo nao foi atualizado"
 grep -q "^COMMAND=$HOME3/glosfiles/glosfiles$" "$HOME3/apps.puppy" || fail "comando novo ausente"
 grep -q "^ICON=$HOME3/glosfiles/icon.png$" "$HOME3/apps.puppy" || fail "icone antigo nao foi atualizado"
@@ -150,6 +153,7 @@ mkdir -p "$HOME5"
 printf '\357\273\277[ENTRY]\r\nCATEGORY=Applications\r\nNAME=Explorador de Arquivos\r\nTERMINAL=1\r\nCOMMAND=/caminho/antigo/glosfiles\r\nICON=/usr/share/icons/glos-logo.png\r\n\r\n[ENTRY]\r\nCATEGORY=Games\r\nNAME=Outro Jogo\r\nCOMMAND=jogo\r\n' > "$HOME5/apps.puppy"
 sh "$STAGE/instalar-no-console.sh" --home "$HOME5" > "$TMP/out7b.log"
 [ "$(count_name "$HOME5/apps.puppy")" = "1" ] || fail "apps.puppy com BOM/CRLF duplicou a entrada"
+grep -q '^NAME=Explorador de Arquivos' "$HOME5/apps.puppy" && fail "nome antigo com BOM/CRLF nao foi migrado"
 grep -q '^COMMAND=/caminho/antigo/glosfiles' "$HOME5/apps.puppy" && fail "bloco antigo com BOM/CRLF nao foi atualizado"
 grep -q '^NAME=Outro Jogo' "$HOME5/apps.puppy" || fail "bloco antigo com BOM/CRLF removeu outro jogo"
 if [ "$(head -c 3 "$HOME5/apps.puppy")" = "$(printf '\357\273\277')" ]; then

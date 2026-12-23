@@ -1801,7 +1801,7 @@ static void testAppEnglishAndToggle() {
     std::string kball;
     for (const auto& l : kbl) kball += l + "\n";
     CHECK(kball.find("New name:") != std::string::npos);
-    CHECK(kball.find("A Type  B Cancel  Arrows move") != std::string::npos);
+    CHECK(kball.find("A Type  B Cancel  Arrows move  L1/R1 cursor") != std::string::npos);
     app.handle(Action::Back);
 
     app.handle(Action::Menu);
@@ -1897,6 +1897,129 @@ static void testAppEnglishAndToggle() {
     }
 }
 
+static void testAppKeyboardCaretAndBlink() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    std::string other = t.path + "/other";
+    writeFile(home + "/old.txt", "x");
+    writeFile(home + "/a\xC3\xA7.txt", "y");
+    std::string longName(120, 'm');
+    writeFile(home + "/" + longName, "z");
+    fs::create_directories(other);
+
+    auto fieldAt80x30 = [](const std::vector<std::string>& lines) {
+        // 80x30: caixa de 64 colunas em x=8, campo em x+2 com 60 colunas.
+        return lines[11].substr(10, 60);
+    };
+
+    App app(baseCfg(home, other, {home, other}));
+    app.setTerminalSize(80, 30);
+
+    // Issue 1: L1/R1 (PageUp/PageDown) movem o cursor no texto em vez de
+    // trocar a tecla selecionada do teclado virtual.
+    CHECK(app.selectByName(0, "old.txt"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Renomear"));
+    CHECK_EQ(app.mode(), App::Mode::Keyboard);
+    CHECK_EQ(app.keyboard().caret(), static_cast<size_t>(7));
+    CHECK(app.handle(Action::PageUp));
+    CHECK_EQ(app.keyboard().caret(), static_cast<size_t>(6));
+    CHECK(app.handle(Action::PageUp));
+    CHECK_EQ(app.keyboard().caret(), static_cast<size_t>(5));
+    CHECK(app.handle(Action::PageDown));
+    CHECK_EQ(app.keyboard().caret(), static_cast<size_t>(6));
+    for (int i = 0; i < 10; ++i) CHECK(app.handle(Action::PageUp));
+    CHECK_EQ(app.keyboard().caret(), static_cast<size_t>(0));
+    app.handle(Action::PageUp);
+    CHECK_EQ(app.keyboard().caret(), static_cast<size_t>(0));
+    for (int i = 0; i < 10; ++i) CHECK(app.handle(Action::PageDown));
+    CHECK_EQ(app.keyboard().caret(), static_cast<size_t>(7));
+    app.handle(Action::PageDown);
+    CHECK_EQ(app.keyboard().caret(), static_cast<size_t>(7));
+    app.handle(Action::PageUp);  // cursor entre 'x' e 't'
+    appType(app, "z");
+    CHECK_EQ(app.keyboard().text(), std::string("old.txzt"));
+    CHECK_EQ(app.keyboard().caret(), static_cast<size_t>(7));
+    app.handle(Action::Back);
+    CHECK_EQ(app.mode(), App::Mode::Main);
+
+    // UTF-8: cada toque pula o caractere inteiro, nao um byte solto.
+    CHECK(app.selectByName(0, "a\xC3\xA7.txt"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Renomear"));
+    CHECK_EQ(app.keyboard().caret(), static_cast<size_t>(7));
+    for (int i = 0; i < 5; ++i) CHECK(app.handle(Action::PageUp));
+    CHECK_EQ(app.keyboard().caret(), static_cast<size_t>(1));
+    app.handle(Action::PageUp);
+    CHECK_EQ(app.keyboard().caret(), static_cast<size_t>(0));
+    app.handle(Action::PageDown);
+    CHECK_EQ(app.keyboard().caret(), static_cast<size_t>(1));
+    app.handle(Action::Back);
+
+    // Issue 2: cursor '|' alterna entre visivel e apagado a cada 530 ms,
+    // sem sumir enquanto nao ha tick de animacao.
+    CHECK(app.selectByName(0, "old.txt"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Renomear"));
+    Canvas c(80, 30);
+    app.draw(c);
+    CHECK(fieldAt80x30(c.plain()).find("old.txt|") == 0);
+    const uint64_t t0 = 1000;
+    CHECK(!app.tickAnimation(t0));
+    app.draw(c);
+    CHECK(fieldAt80x30(c.plain()).find("old.txt|") == 0);
+    CHECK(!app.tickAnimation(t0 + 529));
+    app.draw(c);
+    CHECK(fieldAt80x30(c.plain()).find("old.txt|") == 0);
+    CHECK(app.tickAnimation(t0 + 530));
+    app.draw(c);
+    std::string hidden = fieldAt80x30(c.plain());
+    CHECK(hidden.find('|') == std::string::npos);
+    CHECK(hidden.find("old.txt ") == 0);
+    CHECK(app.tickAnimation(t0 + 1060));
+    app.draw(c);
+    CHECK(fieldAt80x30(c.plain()).find("old.txt|") == 0);
+
+    // Editar reinicia o piscar: o cursor volta visivel na hora e o novo
+    // ciclo comeca no proximo tick.
+    CHECK(app.tickAnimation(t0 + 1590));
+    app.draw(c);
+    CHECK(fieldAt80x30(c.plain()).find('|') == std::string::npos);
+    CHECK(app.handle(Action::PageUp));
+    app.draw(c);
+    CHECK(fieldAt80x30(c.plain()).find("old.tx|t") == 0);
+    const uint64_t t1 = 2000;
+    CHECK(!app.tickAnimation(t1));
+    app.draw(c);
+    CHECK(fieldAt80x30(c.plain()).find("old.tx|t") == 0);
+    CHECK(!app.tickAnimation(t1 + 529));
+    CHECK(app.tickAnimation(t1 + 530));
+    app.draw(c);
+    CHECK(fieldAt80x30(c.plain()).find('|') == std::string::npos);
+    app.handle(Action::Back);
+
+    // Nome maior que o campo: a janela nao anda quando o cursor apaga.
+    CHECK(app.selectByName(0, longName));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Renomear"));
+    Canvas cv(80, 30);
+    app.draw(cv);
+    std::string visField = fieldAt80x30(cv.plain());
+    size_t cursorCol = visField.find('|');
+    CHECK(cursorCol != std::string::npos);
+    const uint64_t t2 = 5000;
+    CHECK(!app.tickAnimation(t2));
+    CHECK(app.tickAnimation(t2 + 530));
+    Canvas ch(80, 30);
+    app.draw(ch);
+    std::string hidField = fieldAt80x30(ch.plain());
+    CHECK(hidField.find('|') == std::string::npos);
+    CHECK_EQ(hidField.substr(0, cursorCol), visField.substr(0, cursorCol));
+    CHECK_EQ(hidField.substr(cursorCol + 1), visField.substr(cursorCol + 1));
+    CHECK_EQ(hidField[cursorCol], ' ');
+    app.handle(Action::Back);
+}
+
 int main() {
     runTest("pathutil", testPathutil);
     runTest("canvas", testCanvas);
@@ -1919,6 +2042,7 @@ int main() {
     runTest("i18n: erros de fs e policy em ingles", testI18nFsPolicy);
     runTest("app: letreiro do selecionado e linha de ociosidade", testAppMarqueeAndIdle);
     runTest("app: ingles e troca de idioma", testAppEnglishAndToggle);
+    runTest("app: cursor do teclado com L1/R1 e piscar", testAppKeyboardCaretAndBlink);
     std::cout << "\n" << (g_checks - g_failures) << "/" << g_checks << " verificacoes passaram\n";
     if (g_failures) {
         std::cout << g_failures << " falharam\n";

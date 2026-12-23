@@ -1,4 +1,4 @@
-Explorador de Arquivos para goodluckOS (R36S) - versao 1.2.0
+glosfiles para goodluckOS (R36S) - versao 1.2.0
 ==============================================================
 
 Este pacote instala sem rebuild do goodluckOS. Tambem existe o pacote
@@ -42,7 +42,7 @@ Instalacao SEM OTG pelo leitor de cartao SD (TF-1):
          Se nao existir, copie apps.puppy.entry para a raiz de HOME e renomeie
          a copia para apps.puppy.
   5. Ejeite o cartao, recoloque no console e ligue. Abra o menu do Puppy de
-     novo; o app aparece em Applications > Explorador de Arquivos.
+     novo; o app aparece em Applications > glosfiles.
 
 Instalacao com OTG (MTP/SSH) ou baixando no proprio console:
   1. Copie o zip para /home/player/ (MTP ou scp) ou baixe no proprio console:
@@ -52,7 +52,7 @@ Instalacao com OTG (MTP/SSH) ou baixando no proprio console:
        unzip -oq glosfiles-r36s.zip -d glosfiles-install
        sh glosfiles-install/glosfiles-r36s/instalar-no-console.sh
   3. Abra o menu do Puppy de novo (ou reinicie). O app aparece em
-     Applications como "Explorador de Arquivos".
+     Applications como "glosfiles".
 
 Atualizar: rode o instalador de novo com o pacote novo. Ele troca o binario
 e o icone, e atualiza o atalho sem duplicar a entrada. Pelo cartao no PC, use
@@ -84,7 +84,7 @@ Controles:
   B ............................... volta para a pasta anterior / cancela
   X ............................... copia o item selecionado para o outro painel
   Y ............................... move o item selecionado para o outro painel
-  L / R ........................... pagina para cima / baixo
+  L1 / R1 (L / R) ................. pagina para cima / baixo; move o cursor ao digitar
   Select .......................... menu de locais (Home, ROMs, Saves, TF-2, Raiz)
   Start ........................... menu de acoes (Renomear, Nova pasta, Apagar, Idioma...)
 

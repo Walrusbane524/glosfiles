@@ -218,3 +218,25 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   sistema (ou no meio de uma remoção recursiva) ainda é uma janela residual pequena; um nome de
   255 bytes leva cerca de 26 s em 80 colunas (com pausas; ~28 s em 60 colunas) para percorrer o
   ciclo completo, o que é intencional para não acelerar demais a leitura.
+
+### Melhorias pós-1.2.0 (issues #1, #2 e #3)
+
+- **Teclado virtual (issues #1 e #2):** L1/R1 (`Action::PageUp`/`PageDown`) movem o cursor no
+  texto de renomear/nova pasta, pulando um caractere UTF-8 inteiro por toque; os limites e o
+  estado do teclado são preservados. O cursor `|` alterna entre visível e apagado a cada 530 ms
+  pelo `App::tickAnimation`, o loop principal usa `App::animating()` para acordar durante a
+  edição, e qualquer tecla/abertura do teclado reinicia o cursor visível; a janela do campo não
+  anda quando o cursor apaga.
+- **Nome e descrição do app (issue #3):** o launcher e o App Installer passam a mostrar
+  `NAME=glosfiles` e `DESCRIPTION=Browse and manage files with the gamepad` em inglês
+  (`packaging/app.puppy`, `packaging/apps.puppy.entry`, instalador clássico e guias). O
+  instalador clássico também reconhece o bloco legado sem marcadores com
+  `NAME=Explorador de Arquivos` para migrar/remover sem duplicar e preservar os demais apps.
+- **Verificação:** `make verify-all` com Zig 0.17.1 e `qemu-arm-static` 8.2.2: `make check-version`
+  (1.2.0 em 8 arquivos/10 pontos), **1589/1589** verificações unitárias, PTY PT/EN (incluindo
+  PageUp/PageDown e blink no rename), instalador com `sh`, ASan+UBSan, BusyBox, pacote ARM e
+  leitor C++ real do App Installer; ShellCheck sem avisos.
+- **Riscos residuais:** o blink e o L1/R1 foram verificados em testes unitários/PTY e sob QEMU,
+  mas não em R36S físico (gamepad, `tty1`, aparência do cursor em 640x480) nem no launcher real
+  do goodluckOS; o cursor continua sendo o caractere `|` alternando com espaço, não o cursor
+  nativo do terminal.
