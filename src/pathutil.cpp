@@ -195,6 +195,12 @@ size_t displayWidth(const std::string& s) {
     return count;
 }
 
+size_t nextCharPos(const std::string& s, size_t pos) { return nextPos(s, pos); }
+
+std::string sliceColumns(const std::string& s, size_t startCol, size_t count) {
+    return sliceChars(s, startCol, count);
+}
+
 std::string fitRight(const std::string& s, size_t width, const char* ellipsis) {
     if (width == 0) return std::string();
     if (displayWidth(s) <= width) return s;

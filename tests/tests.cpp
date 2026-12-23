@@ -137,6 +137,9 @@ static void testPathutil() {
     CHECK_EQ(displayWidth("\xE0\x80\x9B"), static_cast<size_t>(3));
     CHECK_EQ(displayWidth("\xED\xA0\x80"), static_cast<size_t>(3));
     CHECK_EQ(displayWidth("\xF4\x90\x80\x80"), static_cast<size_t>(4));
+    CHECK_EQ(nextCharPos("\xE0\x80\x80" "abc", 0), static_cast<size_t>(1));
+    CHECK_EQ(sliceColumns("\xE0\x80\x80" "abc", 0, 2), std::string("\xE0\x80"));
+    CHECK_EQ(displayWidth(sliceColumns("\xE0\x80\x80" "abc", 0, 2)), static_cast<size_t>(2));
     CHECK_EQ(fitRight("abcdef", 4), std::string("abc~"));
     CHECK_EQ(fitLeft("abcdef", 4), std::string("...f"));
     CHECK_EQ(padRight("ab", 4), std::string("ab  "));

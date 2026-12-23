@@ -348,6 +348,26 @@ def run_english(binary, qemu=None):
         rc = s4b.finish()
         assert rc == 0, "codigo de saida %r" % rc
 
+        # 4c) Precedencia: --lang > GLOSFILES_LANG > data/language > locale.
+        env_pt = base_env(home)
+        env_pt["GLOSFILES_LANG"] = "pt"
+        out_pt = subprocess.run(prefix + [app_copy, "--help"], env=env_pt,
+                                capture_output=True, text=True, timeout=10)
+        assert out_pt.returncode == 0 and "Uso: glosfiles" in out_pt.stdout, \
+            "GLOSFILES_LANG=pt deveria vencer o data/language salvo (en)"
+        out_cli = subprocess.run(prefix + [app_copy, "--lang", "en", "--help"], env=env_pt,
+                                 capture_output=True, text=True, timeout=10)
+        assert out_cli.returncode == 0 and "Usage: glosfiles" in out_cli.stdout, \
+            "--lang en deveria vencer GLOSFILES_LANG=pt"
+        with open(os.path.join(app_dir, "data", "language"), "w") as f:
+            f.write("pt\n")
+        env_en = base_env(home)
+        env_en["GLOSFILES_LANG"] = "en"
+        out_en = subprocess.run(prefix + [app_copy, "--help"], env=env_en,
+                                capture_output=True, text=True, timeout=10)
+        assert out_en.returncode == 0 and "Usage: glosfiles" in out_en.stdout, \
+            "GLOSFILES_LANG=en deveria vencer o data/language salvo (pt)"
+
         # 5) --lang valido vence GLOSFILES_LANG invalido; sem --lang o env invalido falha.
         env5 = base_env(home)
         env5["GLOSFILES_LANG"] = "xx"

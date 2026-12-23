@@ -247,12 +247,14 @@ int main(int argc, char* argv[]) {
     Lang locale = localeLang();
     Lang lang = locale;
     bool envLangValid = true;
+    bool envLangSet = false;
     std::string envLangRaw;
     if (const char* e = std::getenv("GLOSFILES_LANG")) {
         if (*e) {
             Lang parsed;
             if (i18n::parse(e, parsed)) {
                 lang = parsed;
+                envLangSet = true;
             } else {
                 envLangValid = false;
                 envLangRaw = e;
@@ -340,7 +342,8 @@ int main(int argc, char* argv[]) {
         return 2;
     }
     std::string langFile = resolveLangFile(cfg);
-    if (!explicitLang) {
+    // Precedencia: --lang > GLOSFILES_LANG > data/language > locale.
+    if (!explicitLang && !envLangSet) {
         Lang saved;
         if (readLangFile(langFile, saved)) lang = saved;
     }

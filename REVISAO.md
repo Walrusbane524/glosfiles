@@ -156,9 +156,9 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   escolha automática por `LANG=en`, FIFO em `data/language` sem travar, `--lang` vencendo
   `GLOSFILES_LANG` inválido e a descoberta real de `data/language` ao lado do `app.puppy`
   (App Installer), sem `GLOSFILES_LANG_FILE`.
-  Footprint: o binário armhf passou de 638.528 para 680.040 bytes (~41,5 KB a mais, somando
+  Footprint: o binário armhf passou de 638.528 para 679.240 bytes (~40 KB a mais, somando
   letreiro, idioma/textos e o endurecimento de mover/TF-2/UTF-8/persistência); uma segunda cópia
-  do binário custaria ~680 KB a mais e outra entrada no launcher.
+  do binário custaria ~679 KB a mais e outra entrada no launcher.
 - **Ícone:** `scripts/make_icon.py` gera `packaging/icon.png` 192x128 RGBA, pasta em traço
   `#D2D2D2` sobre transparente (mesma cor/estilo dos ícones do goodluckOS). O instalador clássico
   copia `glosfiles/icon.png` de forma atômica, aponta `ICON=/home/player/glosfiles/icon.png` e
@@ -188,20 +188,24 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
     faixa, C0/C1/controle), trocando por `?`; erros comuns de `errno` saem traduzidos em PT/EN;
     trocar idioma retraduz `openError` dos painéis; letreiro usa a largura real do terminal
     (inclui janelas estreitas < 20 colunas); `--lang` válido tem prioridade sobre
-    `GLOSFILES_LANG` inválido.
+    `GLOSFILES_LANG` inválido;
+  - revisão final do Seer: `GLOSFILES_LANG` agora vence de fato o `data/language` salvo (ordem
+    `--lang` > `GLOSFILES_LANG` > arquivo > locale, com regressão PTY nos dois sentidos); o
+    fatiamento do letreiro usa o mesmo validador UTF-8 estrito de `pathutil`/`Canvas` (sem
+    terceiro decoder); removido código morto no desenho de mensagens.
 
 ### Verificação da 1.2.0
 
 - `make verify-all` com Zig 0.17.1 e `qemu-arm-static` 8.2.2: `make check-version` (1.2.0 nos 7
-  pontos), **1507/1507** verificações unitárias, PTY PT/EN no binário nativo, PTY PT e troca de
+  pontos), **1510/1510** verificações unitárias, PTY PT/EN no binário nativo, PTY PT e troca de
   idioma com persistência real no binário ARM, instalador com `sh`, ASan+UBSan e instalador com
   BusyBox. O instalador também cobre `apps.puppy` com BOM UTF-8 e CRLF, limpeza da pasta
   temporária e symlink em `data/` na desinstalação.
 - `make check-app-zip QEMU=... ZIG=...`: zip do App Installer válido (4 entradas, `icon.png`
   192x128, 592 bytes), execução ARM do comando do launcher e do `app.puppy` sem argumentos, e
   leitor C++ real do PR #103 aceitando o zip e recusando um zip corrompido.
-- Binário ARM 1.2.0: `0459c9879d1bf73933136e59961f98652b9df143bffd39373b208774bb28b697`
-  (680.040 bytes).
+- Binário ARM 1.2.0: `6f4b3a852cd72a228d12f66108e68370295322edda8dcdbc777e110ed2736b48`
+  (679.240 bytes).
 - Riscos residuais novos: não houve teste no R36S físico (gamepad, `tty1`, velocidade/aparência
   do letreiro em 640x480, gravação de `data/language` em FAT32 real, ícone desenhado pelo
   launcher real); o patch do launcher não foi compilado/executado; a identidade do TF-2 é

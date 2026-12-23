@@ -24,23 +24,6 @@ constexpr uint64_t kMarqueeStartMs = 1800;
 constexpr uint64_t kMarqueeStepMs = 120;
 constexpr uint64_t kMarqueeEndMs = 1200;
 
-size_t nextCharPos(const std::string& s, size_t pos) {
-    if (pos >= s.size()) return s.size();
-    unsigned char c = static_cast<unsigned char>(s[pos]);
-    size_t len = 1;
-    if ((c & 0xE0) == 0xC0) len = 2;
-    else if ((c & 0xF0) == 0xE0) len = 3;
-    else if ((c & 0xF8) == 0xF0) len = 4;
-    if (pos + len > s.size()) len = 1;
-    for (size_t i = 1; i < len; ++i) {
-        if ((static_cast<unsigned char>(s[pos + i]) & 0xC0) != 0x80) {
-            len = 1;
-            break;
-        }
-    }
-    return pos + len;
-}
-
 std::vector<std::string> wrapText(const std::string& text, size_t width) {
     std::vector<std::string> out;
     if (width < 1) width = 1;
@@ -57,7 +40,7 @@ std::vector<std::string> wrapText(const std::string& text, size_t width) {
             ++pos;
             continue;
         }
-        size_t next = nextCharPos(text, pos);
+        size_t next = pathutil::nextCharPos(text, pos);
         std::string glyph = text.substr(pos, next - pos);
         pos = next;  // avanca para o proximo caractere
         if (pathutil::displayWidth(line) >= width) {
@@ -88,23 +71,6 @@ std::string centerText(const std::string& s, int width) {
     return std::string(left, ' ') + s + std::string(right, ' ');
 }
 
-// Fatia os caracteres [startCol, startCol + count) de uma string UTF-8.
-std::string sliceColumns(const std::string& s, size_t startCol, size_t count) {
-    size_t pos = 0;
-    size_t col = 0;
-    while (pos < s.size() && col < startCol) {
-        pos = nextCharPos(s, pos);
-        ++col;
-    }
-    size_t begin = pos;
-    size_t taken = 0;
-    while (pos < s.size() && taken < count) {
-        pos = nextCharPos(s, pos);
-        ++taken;
-    }
-    return s.substr(begin, pos - begin);
-}
-
 // Campo do teclado virtual: texto com o cursor '|' sempre visivel. Se o nome
 // nao couber, a janela rola para a esquerda ate o cursor aparecer.
 std::string fieldAroundCaret(const std::string& text, size_t caret, size_t width) {
@@ -114,7 +80,7 @@ std::string fieldAroundCaret(const std::string& text, size_t caret, size_t width
     if (pathutil::displayWidth(marked) <= width) return pathutil::padRight(marked, width);
     size_t caretCol = pathutil::displayWidth(text.substr(0, caret));
     size_t start = (caretCol >= width) ? caretCol - width + 1 : 0;
-    return pathutil::padRight(sliceColumns(marked, start, width), width);
+    return pathutil::padRight(pathutil::sliceColumns(marked, start, width), width);
 }
 
 void drawBox(Canvas& c, int x, int y, int w, int h, const std::string& title) {
@@ -1305,8 +1271,8 @@ void App::drawMain(Canvas& c) const {
         std::string detail = detailLineText();
         std::string key = detail + "\x1f" + std::to_string(viewCols_);
         int off = (detailAnimKey_ == key) ? detailOffset_ : 0;
-        std::string shown = sliceColumns(detail, static_cast<size_t>(std::max(0, off)),
-                                         static_cast<size_t>(W));
+        std::string shown = pathutil::sliceColumns(detail, static_cast<size_t>(std::max(0, off)),
+                                                   static_cast<size_t>(W));
         c.fillRect(0, detailY, W, 1, ' ', ST_DIM);
         c.text(0, detailY, pathutil::padRight(shown, static_cast<size_t>(W)), ST_DIM, W);
     }
@@ -1392,9 +1358,8 @@ void App::drawMessage(Canvas& c) const {
     int y = std::max(0, (H - boxH) / 2);
     drawBox(c, x, y, boxW, boxH, msgTitle_);
     for (size_t i = 0; i < lines.size(); ++i) {
-        uint8_t st = (msgTitle_ == "Ajuda") ? ST_NONE : ST_NONE;
         c.text(x + 2, y + 1 + static_cast<int>(i),
-               pathutil::fitRight(lines[i], static_cast<size_t>(innerW)), st, innerW);
+               pathutil::fitRight(lines[i], static_cast<size_t>(innerW)), ST_NONE, innerW);
     }
     c.text(x + 2, y + boxH - 2,
            centerText(T("A Continuar", "A Continue"), innerW), ST_YELLOW, innerW);
