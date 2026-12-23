@@ -34,7 +34,8 @@ jobs:
         run: shellcheck scripts/*.sh packaging/instalar-no-console.sh tests/install_test.sh
 
   arm-package:
-    runs-on: ubuntu-latest
+    # O Ubuntu 26.04 nao traz mais o binario qemu-arm-static; fixa no 24.04 LTS.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Instalar Zig 0.17.1, QEMU, zip e zlib
