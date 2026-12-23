@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Guilherme de Menezes Furtado
 """Gera packaging/icon.png: icone de pasta 192x128 no estilo do goodluckOS.
 
 O launcher desenha icones de ate 192x128 no tamanho original; imagens maiores

@@ -1,3 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Guilherme de Menezes Furtado
+#
+# This patch is derived from goodluckOS (rootfs/package/puppy/puppy.cpp),
+# distributed under the GNU General Public License version 2 only
+# (GPL-2.0-only). It is distributed under the same license; see LICENSE.
 --- a/rootfs/package/puppy/puppy.cpp
 +++ b/rootfs/package/puppy/puppy.cpp
 @@ -491,6 +491,15 @@

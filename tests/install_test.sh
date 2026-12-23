@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Guilherme de Menezes Furtado
 # Testa o instalador em pastas temporarias, sem tocar em /home/player.
 set -eu
 

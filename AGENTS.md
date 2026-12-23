@@ -21,9 +21,13 @@ e no `README.pt-BR.md` (portugues).
   `icon.png` (pasta 192x128) do App Installer, `goodluckos-applications-row.patch`
   (opcional, para o launcher classico) e arquivos opcionais do Buildroot.
 - `.github/`: CI e template de PR com o portao de revisao.
+- `LICENSE`: GNU GPL versao 2 apenas (`GPL-2.0-only`), incluida nos dois pacotes.
 
 ## Invariantes
 
+- Licenca `GPL-2.0-only`: manter `LICENSE` nos pacotes classico, do App Installer e do
+  Buildroot, avisos SPDX/copyright nos fontes/scripts/testes/pacotes e o aviso GPLv2 no
+  patch `packaging/goodluckos-applications-row.patch` (derivado do launcher do goodluckOS).
 - Binario armhf estatico, hard-float, Cortex-A7, sem bibliotecas novas no console.
 - Escrita permitida so em `/home/player` e `/media/external` montado; nunca derivar
   a area gravavel de `$HOME` (desenvolvimento usa `--allow-write` explicito).

@@ -1,4 +1,6 @@
 # glosfiles para goodluckOS - manifesto do App Installer.
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Guilherme de Menezes Furtado
 # Formato: docs/making-apps.md do goodluckOS (PR #103, branch appInstaller).
 # O launcher executa COMMAND dentro da pasta do app, como usuario player;
 # com TERMINAL=1 o app recebe o console (tty1) pelo appctl.

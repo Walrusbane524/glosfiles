@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Guilherme de Menezes Furtado
+
 CXX ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror
 SANFLAGS = -std=c++17 -O1 -g -Wall -Wextra -Wpedantic -Werror \

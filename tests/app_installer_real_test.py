@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Guilherme de Menezes Furtado
 """Executa o leitor de zip real do App Installer do goodluckOS contra um pacote.
 
 O codigo C++ e extraido do arquivo app-installer.cpp do PR #103 no commit fixado
@@ -275,8 +277,8 @@ def main():
             need(fields.get(key) == expected.get(manifest_key),
                  "%s no zip (%r) difere de packaging/app.puppy (%r)"
                  % (key, fields.get(key), expected.get(manifest_key)))
-        need(fields.get("files") == "3",
-             "zip deveria ter 3 arquivos (app.puppy, icon.png, binario), veio %r"
+        need(fields.get("files") == "4",
+             "zip deveria ter 4 arquivos (app.puppy, icon.png, binario, LICENSE), veio %r"
              % fields.get("files"))
         icon_match = re.fullmatch(r"(\d+)x(\d+)", fields.get("icon_size", ""))
         need(icon_match is not None and int(icon_match.group(1)) > 0 and

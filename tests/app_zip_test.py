@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Guilherme de Menezes Furtado
 """Valida dist/glosfiles.zip no formato do App Installer do goodluckOS (PR #103).
 
 Ancora de versao do instalador (nao mudar sem reler o PR):
@@ -32,9 +34,11 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True  # nao deixar tests/__pycache__ no repositorio
 
+ROOT = os.path.dirname(HERE)
 FOLDER = "glosfiles"
 APP_NAME = "glosfiles"
 APP_DESCRIPTION = "Browse and manage files with the gamepad"
+LICENSE_NAME = "LICENSE"
 BIN_NAME = "glosfiles"
 ICON_NAME = "icon.png"
 KB = 1024
@@ -251,6 +255,32 @@ def validate(zip_path):
     print("ok    app.puppy: NAME=%s VERSION=%s COMMAND=%s TERMINAL=%s" %
           (m["NAME"], m["VERSION"], m["COMMAND"], m["TERMINAL"]))
 
+    license_entry = prefix + LICENSE_NAME
+    need(license_entry in zf.namelist(), "licenca: %s ausente no zip" % license_entry)
+    license_bytes = zf.read(license_entry)
+    expected_license = open(os.path.join(ROOT, LICENSE_NAME), "rb").read()
+    need(license_bytes == expected_license,
+         "licenca: %s difere do LICENSE do repositorio" % license_entry)
+    need(b"GNU GENERAL PUBLIC LICENSE" in license_bytes[:200] and
+         b"Version 2, June 1991" in license_bytes[:200],
+         "licenca: texto da GPLv2 ausente no inicio do LICENSE")
+    lic_mode = (zf.getinfo(license_entry).external_attr >> 16) & 0o777
+    need(lic_mode == 0o644, "licenca: permissao %o no zip (esperado 644)" % lic_mode)
+    print("ok    licenca: %s (GPL-2.0-only, igual ao LICENSE do repositorio)" % license_entry)
+
+    buildroot_dir = os.path.join(ROOT, "packaging", "rootfs", "package", "glosfiles")
+    buildroot_license = os.path.join(buildroot_dir, LICENSE_NAME)
+    need(os.path.isfile(buildroot_license), "licenca: LICENSE ausente no pacote Buildroot")
+    need(open(buildroot_license, "rb").read() == license_bytes,
+         "licenca: LICENSE do pacote Buildroot difere da raiz")
+    mk_text = open(os.path.join(buildroot_dir, "glosfiles.mk"), encoding="utf-8").read()
+    need("GLOSFILES_LICENSE = GPL-2.0-only" in mk_text and
+         "GLOSFILES_LICENSE_FILES = LICENSE" in mk_text,
+         "licenca: metadata GPL-2.0-only ausente em glosfiles.mk")
+    need("/usr/share/licenses/glosfiles/LICENSE" in mk_text,
+         "licenca: glosfiles.mk nao instala o aviso de licenca")
+    print("ok    licenca: Buildroot com LICENSE, metadata GPL-2.0-only e aviso instalado")
+
     icon_entry = prefix + ICON_NAME
     need(icon_entry in zf.namelist(), "icone: %s ausente no zip" % icon_entry)
     icon = zf.read(icon_entry)
@@ -274,6 +304,41 @@ def validate(zip_path):
     print("ok    espaco: %d bytes descompactado; instalador exige + %d MiB livres na HOME" %
           (total, SPARE_BYTES // (1 << 20)))
     return zf, prefix
+
+
+def check_classic_sibling(zip_path):
+    """Confere o pacote classico ao lado (quando existe) e o aviso do patch."""
+    classic = os.path.join(os.path.dirname(os.path.abspath(zip_path)), "glosfiles-r36s.zip")
+    if not os.path.isfile(classic):
+        return
+    expected = open(os.path.join(ROOT, LICENSE_NAME), "rb").read()
+    with zipfile.ZipFile(classic) as z:
+        names = set(z.namelist())
+        for rel in ("glosfiles-r36s/LICENSE", "glosfiles-r36s/fonte/LICENSE"):
+            need(rel in names, "pacote classico: %s ausente" % rel)
+            need(z.read(rel) == expected,
+                 "pacote classico: %s difere do LICENSE do repositorio" % rel)
+            mode = (z.getinfo(rel).external_attr >> 16) & 0o777
+            need(mode == 0o644, "pacote classico: %s com permissao %o (esperado 644)" % (rel, mode))
+        patch_rel = "glosfiles-r36s/fonte/packaging/goodluckos-applications-row.patch"
+        need(patch_rel in names, "pacote classico: patch do launcher ausente em fonte/")
+        patch_head = z.read(patch_rel)[:500]
+        need(b"SPDX-License-Identifier: GPL-2.0-only" in patch_head,
+             "patch do launcher sem SPDX GPL-2.0-only no preambulo")
+        need(b"GPL-2.0-only" in patch_head and b"goodluckOS" in patch_head,
+             "patch do launcher sem aviso de derivacao GPLv2")
+        for rel in ("glosfiles-r36s/fonte/packaging/instalar-no-console.sh",
+                    "glosfiles-r36s/fonte/packaging/apps.puppy.entry",
+                    "glosfiles-r36s/fonte/packaging/rootfs/package/glosfiles/glosfiles.mk",
+                    "glosfiles-r36s/fonte/packaging/rootfs/package/glosfiles/Config.in"):
+            need(rel in names, "pacote classico: %s ausente em fonte/" % rel)
+        br_license = "glosfiles-r36s/fonte/packaging/rootfs/package/glosfiles/LICENSE"
+        need(br_license in names and z.read(br_license) == expected,
+             "pacote classico: LICENSE do Buildroot ausente ou diferente em fonte/")
+        br_mk = z.read("glosfiles-r36s/fonte/packaging/rootfs/package/glosfiles/glosfiles.mk")
+        need(b"GLOSFILES_LICENSE = GPL-2.0-only" in br_mk,
+             "pacote classico: metadata de licenca ausente no Buildroot em fonte/")
+    print("ok    pacote classico: LICENSE na raiz, em fonte/ e no Buildroot; fonte/ completa")
 
 
 def run_pty_tests(zf, prefix, qemu):
@@ -422,6 +487,7 @@ def main():
     try:
         need(os.path.isfile(zip_path), "arquivo nao encontrado: %s" % zip_path)
         zf, prefix = validate(zip_path)
+        check_classic_sibling(zip_path)
         if skip_run:
             print("SKIP execucao (--skip-run)")
         elif not qemu:

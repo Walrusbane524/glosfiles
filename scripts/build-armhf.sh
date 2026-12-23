@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Guilherme de Menezes Furtado
 # Compila o glosfiles para ARMv7 hard-float (R36S / goodluckOS).
 # Usa Zig (preferido, gera binario estatico com musl) ou o g++ cruzado do sistema.
 set -euo pipefail

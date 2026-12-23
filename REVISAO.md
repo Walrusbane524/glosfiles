@@ -240,3 +240,27 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   mas não em R36S físico (gamepad, `tty1`, aparência do cursor em 640x480) nem no launcher real
   do goodluckOS; o cursor continua sendo o caractere `|` alternando com espaço, não o cursor
   nativo do terminal.
+
+### Licenciamento (GPL-2.0-only, 2026-12-23)
+
+- **Licenca escolhida:** GNU General Public License, versao 2 apenas (`GPL-2.0-only`), com
+  copyright de Guilherme de Menezes Furtado (2026). `LICENSE` na raiz traz o texto oficial da
+  GPLv2; os dois READMEs e os guias rapidos tem a secao/aviso de licenca; fontes, scripts e
+  testes passaram a ter cabecalho SPDX/copyright.
+- **Pacotes:** `scripts/package.sh` inclui `LICENSE` na raiz do pacote classico, em
+  `fonte/LICENSE` e dentro de `glosfiles.zip` (App Installer). O pacote do App Installer passa a
+  ter 4 arquivos (`app.puppy`, `icon.png`, `glosfiles`, `LICENSE`) e o teste do leitor real do PR
+  #103 foi ajustado para conferir os 4; `tests/app_zip_test.py` compara o `LICENSE` do zip com o
+  do repositorio e, quando o pacote classico esta ao lado, confere `LICENSE` na raiz e em
+  `fonte/`.
+- **Buildroot e fonte/:** `packaging/rootfs/package/glosfiles/` ganhou `LICENSE`,
+  `GLOSFILES_LICENSE = GPL-2.0-only`, `GLOSFILES_LICENSE_FILES = LICENSE` e instalacao do aviso
+  em `/usr/share/licenses/glosfiles/LICENSE`; o pacote classico leva `instalar-no-console.sh` e
+  `apps.puppy.entry` tambem em `fonte/packaging/`, deixando `fonte/` autossuficiente; o empacotador normaliza as permissoes
+  do zip (644 em arquivos, 755 em diretorios/executaveis) independentemente do `umask`.
+- **Patch do launcher:** `packaging/goodluckos-applications-row.patch` e derivado de
+  `rootfs/package/puppy/puppy.cpp` do goodluckOS (GPLv2) e traz aviso GPL-2.0-only no preambulo;
+  `git apply --check` continua aceitando o patch contra a `main` do goodluckOS.
+- **Verificacao:** `make verify-all` com Zig 0.17.1 e `qemu-arm-static` 8.2.2; conferido tambem
+  que os dois zips contem `LICENSE` com o mesmo conteudo da raiz e que o leitor real aceita o zip
+  com 4 arquivos. O repositorio continua privado ate o dono decidir torna-lo publico.

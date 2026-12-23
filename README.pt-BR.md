@@ -10,6 +10,7 @@ para baixar nem segunda cópia do executável.
 - Versão atual: **1.2.0**
 - English version: [README.md](README.md)
 - Revisão de código e riscos conhecidos: [REVISAO.md](REVISAO.md)
+- Licença: **GPL-2.0-only** ([LICENSE](LICENSE))
 - Guia para quem mexe no código (invariantes, comandos e portão de revisão):
   [AGENTS.md](AGENTS.md)
 
@@ -53,7 +54,8 @@ VERSION=1.2.0
 TERMINAL=1
 ```
 
-O zip contém 3 arquivos (`app.puppy`, `icon.png` de 192x128 e o binário ARM estático). Ele foi
+O zip contém 4 arquivos (`app.puppy`, `icon.png` de 192x128, o binário ARM estático e
+`LICENSE`). Ele foi
 validado com as mesmas regras do leitor de zip do `app-installer.cpp` do PR #103 (sem zip64,
 senha, links ou caminhos fora da pasta; CRC de cada arquivo; ícone PNG), e o comando do
 `app.puppy` foi executado a partir da pasta extraída, em emulação ARM. A âncora de versão do
@@ -293,8 +295,8 @@ tenta `arm-linux-gnueabihf-g++`. Os dois caminhos compilam com `-Wall -Wextra -W
 (assim como o `make` nativo). Saídas em `dist/` (fora do Git):
 
 - `glosfiles-armhf`: ELF32 ARM, EABI5, hard-float, estático, stripped.
-- `glosfiles.zip` e `.sha256`: pacote do App Installer (PR #103), com `app.puppy`, `icon.png` e o
-  binário, para copiar em `HOME/apps`.
+- `glosfiles.zip` e `.sha256`: pacote do App Installer (PR #103), com `app.puppy`, `icon.png`, o
+  binário e `LICENSE`, para copiar em `HOME/apps`.
 - `glosfiles-r36s.zip` e `.sha256`: pacote do instalador clássico para instalar no console.
 - `glosfiles-r36s/SHA256SUMS`: hash interno conferido pelo instalador clássico.
 
@@ -314,6 +316,17 @@ O workflow `.github/workflows/ci.yml` roda, a cada push e pull request, três jo
 (pacote ARM com Zig 0.17.1, execução sob QEMU e leitor real do App Installer). O portão de
 revisão em duas frentes está em [AGENTS.md](AGENTS.md) e no template de pull request.
 
+## Licença
+
+O `glosfiles` é software livre licenciado sob a **GNU General Public License, versão 2 apenas
+(GPL-2.0-only)**. Copyright (C) 2026 Guilherme de Menezes Furtado. Veja [LICENSE](LICENSE) para o
+texto completo da licença. O programa vem sem garantias, na medida permitida por lei.
+
+O patch opcional do launcher `packaging/goodluckos-applications-row.patch` é derivado do
+goodluckOS (`rootfs/package/puppy/puppy.cpp`), distribuído sob GPLv2, e também é distribuído sob
+GPL-2.0-only. O código-fonte correspondente completo está neste repositório e na árvore de fontes
+dentro do `glosfiles-r36s.zip` da mesma release.
+
 ## Publicar uma versão
 
 1. Atualize a versão em `src/main.cpp`, `packaging/app.puppy`,
@@ -331,12 +344,16 @@ revisão em duas frentes está em [AGENTS.md](AGENTS.md) e no template de pull r
 Não é necessária para instalar. Serve apenas para quem quiser incluir o app no firmware em um
 build futuro do goodluckOS. Os arquivos estão em `packaging/rootfs/package/glosfiles/`:
 
-1. Copie a pasta para `rootfs/package/glosfiles/` no clone do goodluckOS.
+1. Copie `packaging/rootfs/package/glosfiles/` e `src/*.cpp`/`src/*.hpp` para
+   `rootfs/package/glosfiles/` no clone do goodluckOS (a pasta
+   `fonte/packaging/rootfs/package/glosfiles/` do `glosfiles-r36s.zip` já tem ambos).
 2. Registre `source "../package/glosfiles/Config.in"` em `rootfs/package/Config.in` e habilite
    `BR2_PACKAGE_GLOSFILES=y` no defconfig.
 3. Adicione o atalho em `apps.puppy` com `COMMAND=/usr/bin/glosfiles`.
-4. Rode o build do rootfs normalmente. O pacote instala `/usr/bin/glosfiles` e depende apenas de
-   C++ já habilitado (`BR2_INSTALL_LIBSTDCPP`).
+4. Rode o build do rootfs normalmente. O pacote instala `/usr/bin/glosfiles`, declara
+   `GPL-2.0-only` e instala o aviso de licença em
+   `/usr/share/licenses/glosfiles/LICENSE`; depende apenas de C++ já habilitado
+   (`BR2_INSTALL_LIBSTDCPP`).
 
 ## Estrutura
 
@@ -349,6 +366,7 @@ packaging/      instalador clássico, apps.puppy.entry, LEIA-ME (PT) e README.en
                 app.puppy + icon.png do App Installer, patch de ordem do launcher e arquivos
                 opcionais do Buildroot
 .github/        workflow de CI e template de pull request com o portão de revisão
+LICENSE         GNU General Public License versão 2 (GPL-2.0-only)
 AGENTS.md       guia curto: invariantes, comandos, ancora do App Installer e portão de revisão
 REVISAO.md      achados da revisao, correcoes e riscos residuais
 README.md       documentação em inglês; README.pt-BR.md é a versão em português
@@ -389,10 +407,12 @@ README.md       documentação em inglês; README.pt-BR.md é a versão em portu
 
 ## Registro
 
-- **Melhorias pós-1.2.0 (2026-12-23, issues #1, #2 e #3):** L1/R1 movem o cursor do texto ao
-  renomear ou criar pasta; o cursor de texto pisca durante a edição; o launcher e o App Installer
-  mostram o app como `glosfiles` com a descrição em inglês `Browse and manage files with the
-  gamepad`, e o instalador clássico migra a entrada antiga `Explorador de Arquivos`.
+- **Melhorias pós-1.2.0 (2026-12-23, issues #1, #2 e #3, licença):** L1/R1 movem o cursor do
+  texto ao renomear ou criar pasta; o cursor de texto pisca durante a edição; o launcher e o App
+  Installer mostram o app como `glosfiles` com a descrição em inglês `Browse and manage files
+  with the gamepad`, e o instalador clássico migra a entrada antiga `Explorador de Arquivos`; o
+  projeto passou a ser licenciado sob GPL-2.0-only (`LICENSE` nos dois pacotes, avisos SPDX e
+  aviso GPLv2 no patch opcional do launcher).
 - **1.2.0 (2026-12-22):** feedback do uso real no R36S. Nome selecionado rola como letreiro
   quando não cabe (sem perder linhas da lista); linha de ociosidade mostra tipo, tamanho e data
   do item; interface em português e inglês no mesmo binário, com troca no menu Start, `--lang`,

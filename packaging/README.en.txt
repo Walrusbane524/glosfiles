@@ -12,6 +12,7 @@ Contents of this package:
   apps.puppy.entry          example menu shortcut for Puppy
   LEIA-ME.txt               quick guide in Portuguese
   README.en.txt             this quick guide in English
+  LICENSE                   GNU General Public License version 2 (GPL-2.0-only)
   LEIA-ME-COMPLETO.md       full documentation in Portuguese
   README.md                 full documentation in English
   REVISAO.md                review notes and known risks (Portuguese)
@@ -66,6 +67,9 @@ Uninstalling: sh instalar-no-console.sh --uninstall
               (or --uninstall --sd /media/$USER/HOME through the card)
 
 Notes:
+  - License: GPL-2.0-only. Copyright (C) 2026 Guilherme de Menezes Furtado.
+    The full license text is in LICENSE. The launcher patch derived from
+    goodluckOS is distributed under the same license.
   - If the repository is private, unauthenticated wget does not work; download
     the zip in a logged-in browser and use the SD card method (TF-1).
   - The installer can run as player or root (over SSH). As root, it gives the

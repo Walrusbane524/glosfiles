@@ -13,6 +13,7 @@ Conteudo deste pacote:
   LEIA-ME-COMPLETO.md       documentacao completa em portugues (controles, build, limites)
   README.en.txt             guia rapido em ingles
   README.md                 documentacao completa em ingles
+  LICENSE                   GNU General Public License versao 2 (GPL-2.0-only)
   REVISAO.md                achados da revisao e riscos conhecidos (portugues)
   fonte/                    codigo-fonte, testes e arquivos opcionais do Buildroot
 
@@ -61,6 +62,9 @@ Desinstalar: sh instalar-no-console.sh --uninstall
              (ou --uninstall --sd /media/$USER/HOME pelo cartao)
 
 Observacoes:
+  - Licenca: GPL-2.0-only. Copyright (C) 2026 Guilherme de Menezes Furtado.
+    O texto completo esta em LICENSE. O patch do launcher derivado do
+    goodluckOS e distribuido sob a mesma licenca.
   - Se o repositorio estiver privado, o wget sem login nao funciona; baixe o zip
     pelo navegador logado no GitHub e use o metodo do cartao SD (TF-1).
   - O instalador pode ser rodado como player ou root (via SSH). Como root,

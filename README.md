@@ -10,6 +10,7 @@ app version to download and no second copy of the executable.
 - Current version: **1.2.0**
 - Documentation in Portuguese: [README.pt-BR.md](README.pt-BR.md)
 - Code review and known risks: [REVISAO.md](REVISAO.md) (Portuguese)
+- License: **GPL-2.0-only** ([LICENSE](LICENSE))
 - Guide for developers (invariants, commands and review gate): [AGENTS.md](AGENTS.md) (Portuguese)
 
 ## Installation through the App Installer (goodluckOS PR #103)
@@ -52,7 +53,8 @@ VERSION=1.2.0
 TERMINAL=1
 ```
 
-The zip contains 3 files (`app.puppy`, a 192x128 `icon.png` and the static ARM binary). It was
+The zip contains 4 files (`app.puppy`, a 192x128 `icon.png`, the static ARM binary and
+`LICENSE`). It was
 validated against the same rules as the zip reader in PR #103's `app-installer.cpp` (no zip64,
 password, links or paths outside the folder; CRC for each file; PNG icon), and the `app.puppy`
 command was executed from the extracted folder under ARM emulation. The installer's version anchor
@@ -293,8 +295,8 @@ available, it tries `arm-linux-gnueabihf-g++`. Both paths build with
 Git):
 
 - `glosfiles-armhf`: ELF32 ARM, EABI5, hard-float, static, stripped.
-- `glosfiles.zip` and `.sha256`: App Installer package (PR #103), with `app.puppy`, `icon.png` and
-  the binary, to copy into `HOME/apps`.
+- `glosfiles.zip` and `.sha256`: App Installer package (PR #103), with `app.puppy`, `icon.png`,
+  the binary and `LICENSE`, to copy into `HOME/apps`.
 - `glosfiles-r36s.zip` and `.sha256`: classic installer package for installing on the console.
 - `glosfiles-r36s/SHA256SUMS`: internal hash checked by the classic installer.
 
@@ -313,6 +315,17 @@ The `.github/workflows/ci.yml` workflow runs, on every push and pull request, th
 (ARM package with Zig 0.17.1, execution under QEMU and the real App Installer reader). The
 two-front review gate is in [AGENTS.md](AGENTS.md) and in the pull request template.
 
+## License
+
+`glosfiles` is free software licensed under the **GNU General Public License, version 2 only
+(GPL-2.0-only)**. Copyright (C) 2026 Guilherme de Menezes Furtado. See [LICENSE](LICENSE) for the
+full license text. It comes with no warranty, to the extent permitted by law.
+
+The optional launcher patch `packaging/goodluckos-applications-row.patch` is derived from
+goodluckOS (`rootfs/package/puppy/puppy.cpp`), which is distributed under GPLv2, and is
+distributed under GPL-2.0-only as well. The complete corresponding source code is in this
+repository and in the source tree inside `glosfiles-r36s.zip` from the same release.
+
 ## Publishing a release
 
 1. Update the version in `src/main.cpp`, `packaging/app.puppy`,
@@ -330,12 +343,16 @@ two-front review gate is in [AGENTS.md](AGENTS.md) and in the pull request templ
 Not required for installation. It is only for anyone who wants to include the app in a future
 goodluckOS firmware build. The files are in `packaging/rootfs/package/glosfiles/`:
 
-1. Copy the folder to `rootfs/package/glosfiles/` in the goodluckOS clone.
+1. Copy `packaging/rootfs/package/glosfiles/` and `src/*.cpp`/`src/*.hpp` into
+   `rootfs/package/glosfiles/` in the goodluckOS clone (the `fonte/packaging/rootfs/package/glosfiles/`
+   folder inside `glosfiles-r36s.zip` already has both).
 2. Register `source "../package/glosfiles/Config.in"` in `rootfs/package/Config.in` and enable
    `BR2_PACKAGE_GLOSFILES=y` in the defconfig.
 3. Add the shortcut to `apps.puppy` with `COMMAND=/usr/bin/glosfiles`.
-4. Run the rootfs build as usual. The package installs `/usr/bin/glosfiles` and depends only on
-   C++ already enabled (`BR2_INSTALL_LIBSTDCPP`).
+4. Run the rootfs build as usual. The package installs `/usr/bin/glosfiles`, declares
+   `GPL-2.0-only` and installs the license notice at
+   `/usr/share/licenses/glosfiles/LICENSE`; it depends only on C++ already enabled
+   (`BR2_INSTALL_LIBSTDCPP`).
 
 ## Layout
 
@@ -348,6 +365,7 @@ packaging/      classic installer, apps.puppy.entry, LEIA-ME (PT), README.en.txt
                 app.puppy + icon.png for the App Installer, launcher order patch and
                 optional Buildroot files
 .github/        CI workflow and pull request template with the review gate
+LICENSE         GNU General Public License version 2 (GPL-2.0-only)
 AGENTS.md       short guide (PT): invariants, commands, App Installer anchor and review gate
 REVISAO.md      review findings (PT), fixes and residual risks
 README.md       this English README; README.pt-BR.md is the Portuguese version
@@ -387,10 +405,12 @@ README.md       this English README; README.pt-BR.md is the Portuguese version
 
 ## Changelog
 
-- **Post-1.2.0 improvements (2026-12-23, issues #1, #2 and #3):** L1/R1 move the text cursor
-  while renaming or creating a folder; the text cursor blinks while editing; the launcher and App
-  Installer show the app as `glosfiles` with the English description `Browse and manage files
-  with the gamepad`, and the classic installer migrates the old `Explorador de Arquivos` entry.
+- **Post-1.2.0 improvements (2026-12-23, issues #1, #2 and #3, license):** L1/R1 move the text
+  cursor while renaming or creating a folder; the text cursor blinks while editing; the launcher
+  and App Installer show the app as `glosfiles` with the English description `Browse and manage
+  files with the gamepad`, and the classic installer migrates the old `Explorador de Arquivos`
+  entry; the project is now licensed under GPL-2.0-only (`LICENSE` in both packages, SPDX headers
+  and GPLv2 notice on the optional launcher patch).
 - **1.2.0 (2026-12-22):** feedback from real R36S use. The selected name scrolls like a marquee
   when it does not fit (without losing list lines); the idle line shows the item's type, size and
   date; Portuguese and English interface in the same binary, with a Start menu toggle, `--lang`,

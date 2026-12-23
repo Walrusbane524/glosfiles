@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Guilherme de Menezes Furtado
 """Confere se a versao do glosfiles esta igual em todos os lugares documentados.
 
 Locais verificados (veja AGENTS.md, README.md secao "Publishing a release" e

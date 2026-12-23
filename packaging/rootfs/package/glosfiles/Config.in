@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Copyright (C) 2026 Guilherme de Menezes Furtado
 config BR2_PACKAGE_GLOSFILES
 	bool "glosfiles"
 	depends on BR2_INSTALL_LIBSTDCPP

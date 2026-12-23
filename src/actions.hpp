@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 Guilherme de Menezes Furtado
+
 #pragma once
 
 // Acoes abstratas de entrada. O teclado e o gamepad produzem estas acoes.
