@@ -76,9 +76,9 @@ armhf:
 package: armhf
 	./scripts/package.sh
 
-# Gera e valida dist/glosfiles.zip pelas regras do App Installer (PR #103).
+# Gera e valida dist/glosfiles.zip pelas regras do App Installer (main do goodluckOS, commit 078c829).
 # Usa qemu-arm-static do PATH se QEMU nao for informado; sem QEMU, valida sem executar.
-# Tambem roda o leitor de zip real do PR no commit fixado (tests/app_installer_real_test.py).
+# Tambem roda o leitor de zip real do commit fixado (tests/app_installer_real_test.py).
 check-app-zip: package
 	@if [ -z "$(QEMU)" ]; then \
 		echo "Aviso: qemu-arm-static nao encontrado no PATH; o binario ARM nao sera executado (use QEMU=/caminho)."; \

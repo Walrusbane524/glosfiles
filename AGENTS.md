@@ -13,22 +13,22 @@ e no `README.pt-BR.md` (portugues).
   `main` (flags, idioma salvo e loop).
 - `tests/`: `tests.cpp` (unitarios), `pty_test.py` (ponta a ponta em pseudo-terminal),
   `install_test.sh` (instalador em HOME temporaria), `app_zip_test.py` (regras do
-  App Installer), `app_installer_real_test.py` (leitor C++ real do PR #103),
-  `check_version.py` (consistencia de versao).
+  App Installer), `app_installer_real_test.py` (leitor C++ real do App Installer
+  na main do goodluckOS, commit 078c829), `check_version.py` (consistencia de versao).
 - `scripts/`: `build-armhf.sh` (Zig 0.17.1 ou `arm-linux-gnueabihf-g++`),
   `package.sh` (pacotes classico e App Installer em `dist/`, fora do Git) e
   `make_icon.py` (gera `packaging/icon.png`).
-- `packaging/`: instalador classico POSIX, `apps.puppy.entry`, `app.puppy` +
-  `icon.png` (pasta 192x128) do App Installer, `goodluckos-applications-row.patch`
-  (opcional, para o launcher classico) e arquivos opcionais do Buildroot.
+- `packaging/`: instalador classico POSIX, `apps.puppy.entry` (com
+  `CATEGORY=Apps`), `app.puppy` + `icon.png` (pasta 192x128) do App Installer e
+  arquivos opcionais do Buildroot.
 - `.github/`: CI e template de PR com o portao de revisao.
 - `LICENSE`: GNU GPL versao 2 apenas (`GPL-2.0-only`), incluida nos dois pacotes.
 
 ## Invariantes
 
 - Licenca `GPL-2.0-only`: manter `LICENSE` nos pacotes classico, do App Installer e do
-  Buildroot, avisos SPDX/copyright nos fontes/scripts/testes/pacotes e o aviso GPLv2 no
-  patch `packaging/goodluckos-applications-row.patch` (derivado do launcher do goodluckOS).
+  Buildroot, avisos SPDX/copyright nos fontes/scripts/testes/pacotes. Nao ha mais patch
+  do launcher: a main do goodluckOS ja traz a linha `Apps` e o App Installer.
 - Binario armhf estatico, hard-float, Cortex-A7, sem bibliotecas novas no console.
 - Escrita permitida so em `/home/player` e `/media/external` montado; nunca derivar
   a area gravavel de `$HOME` (desenvolvimento usa `--allow-write` explicito).
@@ -43,7 +43,9 @@ e no `README.pt-BR.md` (portugues).
 - Instalador classico e POSIX `sh` (testado com `sh`, `dash` e BusyBox); o comando
   do App Installer `./glosfiles` roda com a pasta do app como diretorio atual e
   `TERMINAL=1`. Ele instala `glosfiles/icon.png` (pasta 192x128, traco #D2D2D2
-  sobre transparente); o launcher corta icones maiores que 192x128.
+  sobre transparente); o launcher corta icones maiores que 192x128. O atalho
+  classico grava `CATEGORY=Apps`, o mesmo nome que o launcher da main usa para a
+  linha Apps (`kAppsCategory = "Apps"` em `puppy.cpp`), logo abaixo de System.
 - Interface PT/EN no mesmo binario: todo texto visivel passa por `T(pt,en)` em
   `app.cpp` ou `i18n::tr(lang, pt, en)` em `fsops`/`policy`/`keyboard`/`main`; `Lang::Pt` e o
   padrao das APIs/testes. O menu Start alterna e salva em `data/language` dentro
@@ -69,35 +71,39 @@ e no `README.pt-BR.md` (portugues).
 - `make check-app-zip [QEMU=...] [ZIG=...]`: gera `dist/glosfiles.zip` e o valida
   pelas regras replicadas (inclusive `icon.png` exatamente 192x128), roda o
   binario sob QEMU se `qemu-arm-static` estiver no PATH/`QEMU` e compila o leitor
-  real do PR #103. Sem QEMU, avisa e valida sem executar o binario ARM.
-- A ordem `Applications` logo abaixo de `System` na instalacao classica depende do
-  launcher do goodluckOS: o instalador so escreve na HOME. O build com o PR #103
-  ja coloca `Apps` ali (mas nao a categoria `Applications` da instalacao
-  classica); para a main, aplicar `packaging/goodluckos-applications-row.patch`
-  e recompilar o launcher.
+  real do App Installer na main (commit 078c829). Sem QEMU, avisa e valida sem
+  executar o binario ARM.
+- A ordem da linha `Apps` logo abaixo de `System` pertence ao launcher do
+  goodluckOS: a main (com o App Installer, PR #103) reconhece a categoria `Apps`
+  e a coloca ali; o instalador classico so precisa gravar `CATEGORY=Apps` em
+  `apps.puppy` (em builds antigos do goodluckOS a linha aparece no fim). Nao ha
+  patch do launcher no repositorio.
 - Requisitos extras dos pacotes/testes: `zip`, `unzip`, `file`, `zlib1g-dev`,
   `busybox`, `qemu-arm-static`, `shellcheck` e rede para baixar o
   `app-installer.cpp` fixado (ou `--source CAMINHO`).
 
-## Ancora do App Installer (PR #103)
+## Ancora do App Installer (PR #103 na main)
 
-- PR: `https://github.com/CodeZombie/goodluckOS/pull/103`
-- Fork/branch: `muhammedbyk/goodluckOS`, branch `appInstaller`
-- Commit fixado: `a7c9b18e14bdb46e25bd65d7373902e645c5ac12`
+- PR: `https://github.com/CodeZombie/goodluckOS/pull/103` (mergeado na main em
+  2026-12-27; o topo do PR era `a7c9b18e14bdb46e25bd65d7373902e645c5ac12`, fork
+  `muhammedbyk/goodluckOS`, branch `appInstaller`)
+- Commit fixado na main: `078c829924f59c08a37246c48005c432fcc035b1`
 - Arquivo: `rootfs/package/app-installer/app-installer.cpp`
 - SHA-256 do arquivo: `b609a769820bfb6b209fa1940bf7c79e8af4babf1110c903df3de7302c7c3b46`
+  (identico ao head revisado do PR)
 
-`tests/app_installer_real_test.py` baixa esse arquivo, confere o SHA-256, extrai
-os trechos reais de leitura/inspecao e compila um harness com zlib. Se o PR mudar,
-atualize a ancora nos dois testes (`app_zip_test.py` e `app_installer_real_test.py`)
-e neste arquivo; nao afrouxe o SHA-256 sem revisar o diff do PR.
+`tests/app_installer_real_test.py` baixa esse arquivo do commit da main, confere o
+SHA-256, extrai os trechos reais de leitura/inspecao e compila um harness com zlib.
+Se o arquivo mudar, atualize a ancora nos dois testes (`app_zip_test.py` e
+`app_installer_real_test.py`) e neste arquivo; nao afrouxe o SHA-256 sem revisar o
+diff.
 
 ## Riscos aceitos e pendencias
 
 Leia antes de fechar mudancas: `REVISAO.md` (tabela de achados, riscos residuais)
 e `README.md` / `README.pt-BR.md` (secao de limitacoes e o que falta verificar no aparelho real).
 Pontos que continuam sem prova: R36S fisico (gamepad, `tty1`, SD, TF-2), FAT32 real,
-tela do App Installer/launcher do PR, build completo via Buildroot. Nao declare
+tela do App Installer/launcher da main, build completo via Buildroot. Nao declare
 esses itens como verificados.
 
 ## Portao de revisao (obrigatorio antes de entregar)

@@ -335,7 +335,7 @@ fi
 {
     printf '%s\n' "$MARK_BEGIN"
     printf '[ENTRY]\n'
-    printf 'CATEGORY=Applications\n'
+    printf 'CATEGORY=Apps\n'
     printf 'NAME=%s\n' "$APP_NAME"
     printf 'DESCRIPTION=%s\n' "$APP_DESCRIPTION"
     printf 'TERMINAL=1\n'
@@ -367,5 +367,5 @@ if [ "$HOME_OPTION" = "sd" ]; then
     echo "Instalando no cartao montado em $HOME_DIR (atalho para /home/player/glosfiles/glosfiles)."
 fi
 echo "Instalado em $DEST_BIN"
-echo "Abra o menu do Puppy de novo (ou reinicie o console) e escolha Applications > glosfiles."
+echo "Abra o menu do Puppy de novo (ou reinicie o console) e escolha Apps > glosfiles."
 echo "Para remover depois: sh \"$0\" --uninstall$(if [ "$HOME_OPTION" = "sd" ]; then printf ' --sd "%s"' "$HOME_DIR"; elif [ "$HOME_OPTION" = "home" ]; then printf ' --home "%s"' "$HOME_DIR"; fi)"

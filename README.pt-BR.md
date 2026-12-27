@@ -7,20 +7,19 @@ goodluckOS**. A interface tem **português e inglês no mesmo binário**; não h
 para baixar nem segunda cópia do executável.
 
 - Repositório: <https://github.com/Walrusbane524/glosfiles>
-- Versão atual: **1.3.0**
+- Versão atual: **1.3.1**
 - English version: [README.md](README.md)
 - Revisão de código e riscos conhecidos: [REVISAO.md](REVISAO.md)
 - Licença: **GPL-2.0-only** ([LICENSE](LICENSE))
 - Guia para quem mexe no código (invariantes, comandos e portão de revisão):
   [AGENTS.md](AGENTS.md)
 
-## Instalação pelo App Installer (goodluckOS PR #103)
+## Instalação pelo App Installer (goodluckOS main)
 
 O pacote `glosfiles.zip` segue o formato de apps do **App Installer** do goodluckOS
-([PR #103](https://github.com/CodeZombie/goodluckOS/pull/103), branch `appInstaller` de
-`muhammedbyk/goodluckOS`). Esse instalador ainda **não está na main do goodluckOS** (PR aberto em
-22/12/2026): só funciona em um build do goodluckOS que já tenha o App Installer e a linha **Apps**
-do launcher.
+([PR #103](https://github.com/CodeZombie/goodluckOS/pull/103), mergeado na `main` em 2026-12-27 no
+commit `078c829924f59c08a37246c48005c432fcc035b1`). Funciona em builds do goodluckOS que já tenham
+o App Installer e a linha **Apps** do launcher (a `main` desde esse merge).
 
 1. Baixe `glosfiles.zip` na página de Releases e copie para a pasta `apps` da HOME
    (`/home/player/apps`; no PC, com o cartão TF-1 no leitor, é a pasta `apps` da partição HOME).
@@ -50,18 +49,19 @@ NAME=glosfiles
 DESCRIPTION=Browse and manage files with the gamepad
 COMMAND=./glosfiles
 ICON=icon.png
-VERSION=1.3.0
+VERSION=1.3.1
 TERMINAL=1
 ```
 
 O zip contém 4 arquivos (`app.puppy`, `icon.png` de 192x128, o binário ARM estático e
 `LICENSE`). Ele foi
-validado com as mesmas regras do leitor de zip do `app-installer.cpp` do PR #103 (sem zip64,
-senha, links ou caminhos fora da pasta; CRC de cada arquivo; ícone PNG), e o comando do
+validado com as mesmas regras do leitor de zip do `app-installer.cpp` do App Installer (sem
+zip64, senha, links ou caminhos fora da pasta; CRC de cada arquivo; ícone PNG), e o comando do
 `app.puppy` foi executado a partir da pasta extraída, em emulação ARM. A âncora de versão do
-instalador é o commit `a7c9b18e14bdb46e25bd65d7373902e645c5ac12` (fork `muhammedbyk/goodluckOS`,
-branch `appInstaller`); `tests/app_installer_real_test.py` compila o leitor C++ real desse commit
-e confere o `glosfiles.zip` (além de recusar um zip corrompido).
+instalador é o commit `078c829924f59c08a37246c48005c432fcc035b1` da `main` do goodluckOS (merge
+do PR #103; o arquivo é idêntico ao head revisado `a7c9b18`).
+`tests/app_installer_real_test.py` compila o leitor C++ real desse commit e confere o
+`glosfiles.zip` (além de recusar um zip corrompido).
 
 ## Instalação sem rebuildar o sistema (goodluckOS padrão)
 
@@ -109,7 +109,8 @@ Funciona mesmo quando o USB/OTG do console não conecta ao PC. A partição HOME
      unidade HOME e renomeie a cópia para `apps.puppy`. Assim o arquivo fica sem BOM.
    - Não substitua as entradas que já existem no menu; só acrescente o bloco novo.
 5. Ejete o cartão com segurança, recoloque no console e ligue. Abra o menu do Puppy de novo
-   e entre em **Applications > glosfiles**.
+   e entre em **Apps > glosfiles** (logo abaixo de System na `main` atual do goodluckOS; no fim
+   da lista em builds antigos).
 
 ### Opção B: por MTP ou SSH (quando o OTG funciona)
 
@@ -135,7 +136,7 @@ sh glosfiles-install/glosfiles-r36s/instalar-no-console.sh
 ```
 
 Depois de qualquer uma das opções, abra o menu do Puppy de novo (ou reinicie o console) e
-entre em **Applications > glosfiles**. O instalador confere o SHA-256 do
+entre em **Apps > glosfiles**. O instalador confere o SHA-256 do
 binário antes de copiar.
 
 > O repositório é público, então o `wget` sem login (Opção C) funciona quando o GitHub está
@@ -210,20 +211,14 @@ ocultos, locais, **idioma / language**, ajuda e sair.
 
 ### Ordem dos grupos no launcher
 
-O grupo **Applications** da instalação clássica aparece no fim da lista porque o launcher do
-goodluckOS monta as categorias na ordem do `apps.puppy` do sistema e só aceita acréscimos no
-`apps.puppy` da HOME; o glosfiles não tem permissão para reordenar o menu do sistema. No build
-com o **App Installer do PR #103**, a linha **Apps** já é colocada logo abaixo de **System**
-pelo próprio launcher; a categoria **Applications** da instalação clássica continua no fim
-nesse build (lá a condição do launcher só reconhece o nome `Apps`; use a instalação pelo App
-Installer se quiser a linha já ordenada).
-
-Para a instalação clássica na `main` do goodluckOS, o repositório inclui o patch
-[`packaging/goodluckos-applications-row.patch`](packaging/goodluckos-applications-row.patch):
-aplique-o no clone do goodluckOS (`git apply`) e recompile o rootfs/launcher. Ele move a linha
-`Applications` (ou `Apps`) para logo depois de `System` no `puppy.cpp`; o patch foi conferido
-com `git apply --check` contra a `main` do goodluckOS (não se aplica ao PR #103, que já tem a
-rotação para `Apps`), mas o launcher recompilado não foi executado neste ambiente.
+O instalador clássico grava `CATEGORY=Apps` em `HOME/apps.puppy`. Na `main` atual do goodluckOS
+(que inclui o App Installer do PR #103), o launcher coloca a linha **Apps** logo abaixo de
+**System**, então a instalação clássica também aparece ali, junto com os apps instalados pelo App
+Installer; quem decide essa ordem é o goodluckOS e o glosfiles só escreve o bloco no menu da HOME.
+Em builds antigos do goodluckOS, sem a rotação da linha Apps, a mesma entrada aparece como grupo
+**Apps** no fim da lista. O antigo patch opcional `goodluckos-applications-row.patch` foi removido
+na 1.3.1 porque o launcher da main já inclui a rotação e o patch não se aplica mais; a instalação
+pelo App Installer (`glosfiles.zip`) continua sendo o caminho recomendado na `main` atual.
 
 ### Teclado virtual
 
@@ -315,17 +310,17 @@ tenta `arm-linux-gnueabihf-g++`. Os dois caminhos compilam com `-Wall -Wextra -W
 (assim como o `make` nativo). Saídas em `dist/` (fora do Git):
 
 - `glosfiles-armhf`: ELF32 ARM, EABI5, hard-float, estático, stripped.
-- `glosfiles.zip` e `.sha256`: pacote do App Installer (PR #103), com `app.puppy`, `icon.png`, o
-  binário e `LICENSE`, para copiar em `HOME/apps`.
+- `glosfiles.zip` e `.sha256`: pacote do App Installer (goodluckOS main, PR #103), com
+  `app.puppy`, `icon.png`, o binário e `LICENSE`, para copiar em `HOME/apps`.
 - `glosfiles-r36s.zip` e `.sha256`: pacote do instalador clássico para instalar no console.
 - `glosfiles-r36s/SHA256SUMS`: hash interno conferido pelo instalador clássico.
 
 `make check-app-zip` detecta `qemu-arm-static` no `PATH` (ou aceita `QEMU=/caminho`) e roda:
 
-- `tests/app_zip_test.py`, que reproduz as regras de inspeção do `app-installer.cpp` do PR #103
-  e, com QEMU, extrai o zip numa HOME temporária e executa `./glosfiles` a partir da pasta do
-  app em quatro execuções (incluindo reabrir para validar a persistência no `data/language`
-  real);
+- `tests/app_zip_test.py`, que reproduz as regras de inspeção do `app-installer.cpp` do App
+  Installer (âncora da main `078c829`) e, com QEMU, extrai o zip numa HOME temporária e executa
+  `./glosfiles` a partir da pasta do app em quatro execuções (incluindo reabrir para validar a
+  persistência no `data/language` real);
 - `tests/app_installer_real_test.py`, que baixa (ou lê via `--source`) o `app-installer.cpp` do
   commit fixado, confere o SHA-256, compila o leitor C++ real com zlib e valida o `glosfiles.zip`
   e um zip corrompido. Sem QEMU, o primeiro teste avisa e valida o pacote sem executar o binário
@@ -342,9 +337,7 @@ O `glosfiles` é software livre licenciado sob a **GNU General Public License, v
 (GPL-2.0-only)**. Copyright (C) 2026 Guilherme de Menezes Furtado. Veja [LICENSE](LICENSE) para o
 texto completo da licença. O programa vem sem garantias, na medida permitida por lei.
 
-O patch opcional do launcher `packaging/goodluckos-applications-row.patch` é derivado do
-goodluckOS (`rootfs/package/puppy/puppy.cpp`), distribuído sob GPLv2, e também é distribuído sob
-GPL-2.0-only. O código-fonte correspondente completo está neste repositório e na árvore de fontes
+O código-fonte correspondente completo está neste repositório e na árvore de fontes
 dentro do `glosfiles-r36s.zip` da mesma release.
 
 ## Publicar uma versão
@@ -369,7 +362,8 @@ build futuro do goodluckOS. Os arquivos estão em `packaging/rootfs/package/glos
    `fonte/packaging/rootfs/package/glosfiles/` do `glosfiles-r36s.zip` já tem ambos).
 2. Registre `source "../package/glosfiles/Config.in"` em `rootfs/package/Config.in` e habilite
    `BR2_PACKAGE_GLOSFILES=y` no defconfig.
-3. Adicione o atalho em `apps.puppy` com `COMMAND=/usr/bin/glosfiles`.
+3. Adicione o atalho em `apps.puppy` com `CATEGORY=Apps`, `TERMINAL=1` e
+   `COMMAND=/usr/bin/glosfiles`.
 4. Rode o build do rootfs normalmente. O pacote instala `/usr/bin/glosfiles`, declara
    `GPL-2.0-only` e instala o aviso de licença em
    `/usr/share/licenses/glosfiles/LICENSE`; depende apenas de C++ já habilitado
@@ -383,8 +377,7 @@ tests/          tests.cpp, pty_test.py, install_test.sh, check_version.py,
                 app_zip_test.py e app_installer_real_test.py
 scripts/        build-armhf.sh, package.sh e make_icon.py (gera o icone)
 packaging/      instalador clássico, apps.puppy.entry, LEIA-ME (PT) e README.en.txt (EN),
-                app.puppy + icon.png do App Installer, patch de ordem do launcher e arquivos
-                opcionais do Buildroot
+                app.puppy + icon.png do App Installer e arquivos opcionais do Buildroot
 .github/        workflow de CI e template de pull request com o portão de revisão
 LICENSE         GNU General Public License versão 2 (GPL-2.0-only)
 AGENTS.md       guia curto: invariantes, comandos, ancora do App Installer e portão de revisão
@@ -395,15 +388,16 @@ README.md       documentação em inglês; README.pt-BR.md é a versão em portu
 ## Limitações e o que falta verificar no aparelho real
 
 - O pacote do App Installer (`glosfiles.zip`) foi validado contra as regras e o leitor C++ real
-  do `app-installer.cpp` no commit fixado do PR #103 e executado extraído em emulação; não foi
-  instalado pela tela do App Installer nem aberto pelo launcher do PR em um console. O PR #103
-  ainda não está na main do goodluckOS; se ele mudar, a âncora (commit e SHA-256 em `AGENTS.md`)
-  precisa ser revista antes de atualizar os testes.
+  do `app-installer.cpp` no commit `078c829924f59c08a37246c48005c432fcc035b1` da `main` do
+  goodluckOS (PR #103 mergeado) e executado extraído em emulação; não foi instalado pela tela do
+  App Installer nem aberto pelo launcher da main em um console. Se o `app-installer.cpp` ou o
+  launcher mudarem, a âncora (commit e SHA-256 em `AGENTS.md`) precisa ser revista antes de
+  atualizar os testes.
 - **Não foi testado em um R36S físico.** A validação foi feita no servidor (nativo e com
   AddressSanitizer/UBSan) e com o binário armhf sob QEMU. Ainda precisam de confirmação no
   hardware: leitura do gamepad real, fonte/cores no console 640x480, montagem e remoção real do
   TF-2 e velocidade de cópia em cartões SD. O dono valida cada versão no R36S físico e registra o
-  resultado no [REVISAO.md](REVISAO.md); a versão 1.3.0 aguarda essa conferência.
+  resultado no [REVISAO.md](REVISAO.md); as versões 1.3.0 e 1.3.1 aguardam essa conferência.
 - O instalador foi testado em pastas temporárias com `sh`, `dash` e BusyBox `sh` (este último
   automatizado em `make test-busybox` e no CI), não em uma partição FAT32 real do console. Em
   FAT32, `chmod`/`chown` podem não ter efeito; as permissões vêm da montagem da HOME.
@@ -432,6 +426,13 @@ README.md       documentação em inglês; README.pt-BR.md é a versão em portu
 
 ## Registro
 
+- **1.3.1 (2026-12-27):** compatibilidade com a `main` do goodluckOS depois do PR #103 (App
+  Installer e linha **Apps** do launcher mergeados): âncora do App Installer movida para o commit
+  `078c829` da main (mesmo SHA-256 do `app-installer.cpp`); o instalador clássico e o
+  `apps.puppy.entry` agora gravam `CATEGORY=Apps`, então a instalação clássica aparece na linha
+  Apps logo abaixo de System na `main` atual (no fim da lista em builds antigos); removido o patch
+  obsoleto do launcher `goodluckos-applications-row.patch` e atualizados documentação, scripts do
+  pacote e testes; sem mudança de comportamento do binário do app.
 - **1.3.0 (2026-12-23):** leitor de arquivos de texto somente leitura embutido: **A** em um
   arquivo de texto abre em tela cheia com suporte a UTF-8, UTF-16 (BOM) e ANSI/Windows-1252,
   recusa de binários, quebra de linhas, expansão de TAB, rolagem por linha/página, textos PT/EN,

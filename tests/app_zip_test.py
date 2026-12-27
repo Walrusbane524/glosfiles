@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 Guilherme de Menezes Furtado
-"""Valida dist/glosfiles.zip no formato do App Installer do goodluckOS (PR #103).
+"""Valida dist/glosfiles.zip no formato do App Installer do goodluckOS (main).
 
-Ancora de versao do instalador (nao mudar sem reler o PR):
-  - PR: https://github.com/CodeZombie/goodluckOS/pull/103
-  - fork/branch: muhammedbyk/goodluckOS, appInstaller
-  - commit fixado: a7c9b18e14bdb46e25bd65d7373902e645c5ac12
+Ancora de versao do instalador (nao mudar sem reler o arquivo):
+  - PR: https://github.com/CodeZombie/goodluckOS/pull/103 (mergeado na main)
+  - commit fixado: 078c829924f59c08a37246c48005c432fcc035b1
   - arquivo: rootfs/package/app-installer/app-installer.cpp
   - SHA-256 do arquivo: b609a769820bfb6b209fa1940bf7c79e8af4babf1110c903df3de7302c7c3b46
 
-O instalador do PR #103 le o zip com codigo proprio e recusa o arquivo inteiro
+O instalador do goodluckOS le o zip com codigo proprio e recusa o arquivo inteiro
 antes de gravar qualquer coisa. Este teste reproduz essas regras de inspecao e,
 se o binario ARM puder rodar (--qemu), extrai o zip para uma HOME temporaria
 como o instalador faz e executa o app como o launcher executa (pasta do app
 como cwd). O leitor C++ real do commit fixado e compilado e executado por
-tests/app_installer_real_test.py; se o PR mudar, atualize a ancora nos dois
+tests/app_installer_real_test.py; se o arquivo mudar, atualize a ancora nos dois
 testes e em AGENTS.md.
 
 Uso:
@@ -307,7 +306,7 @@ def validate(zip_path):
 
 
 def check_classic_sibling(zip_path):
-    """Confere o pacote classico ao lado (quando existe) e o aviso do patch."""
+    """Confere o pacote classico ao lado (quando existe) e o atalho na linha Apps."""
     classic = os.path.join(os.path.dirname(os.path.abspath(zip_path)), "glosfiles-r36s.zip")
     if not os.path.isfile(classic):
         return
@@ -320,13 +319,13 @@ def check_classic_sibling(zip_path):
                  "pacote classico: %s difere do LICENSE do repositorio" % rel)
             mode = (z.getinfo(rel).external_attr >> 16) & 0o777
             need(mode == 0o644, "pacote classico: %s com permissao %o (esperado 644)" % (rel, mode))
-        patch_rel = "glosfiles-r36s/fonte/packaging/goodluckos-applications-row.patch"
-        need(patch_rel in names, "pacote classico: patch do launcher ausente em fonte/")
-        patch_head = z.read(patch_rel)[:500]
-        need(b"SPDX-License-Identifier: GPL-2.0-only" in patch_head,
-             "patch do launcher sem SPDX GPL-2.0-only no preambulo")
-        need(b"GPL-2.0-only" in patch_head and b"goodluckOS" in patch_head,
-             "patch do launcher sem aviso de derivacao GPLv2")
+        entry_rel = "glosfiles-r36s/apps.puppy.entry"
+        need(entry_rel in names, "pacote classico: %s ausente" % entry_rel)
+        entry_text = z.read(entry_rel).decode("utf-8")
+        need("\nCATEGORY=Apps\n" in "\n" + entry_text,
+             "pacote classico: apps.puppy.entry precisa usar CATEGORY=Apps (linha Apps da main)")
+        need("goodluckos-applications-row.patch" not in "\n".join(names),
+             "pacote classico: patch obsoleto do launcher ainda esta em fonte/")
         for rel in ("glosfiles-r36s/fonte/packaging/instalar-no-console.sh",
                     "glosfiles-r36s/fonte/packaging/apps.puppy.entry",
                     "glosfiles-r36s/fonte/packaging/rootfs/package/glosfiles/glosfiles.mk",

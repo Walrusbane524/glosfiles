@@ -1,8 +1,8 @@
-glosfiles for goodluckOS (R36S) - version 1.3.0
+glosfiles for goodluckOS (R36S) - version 1.3.1
 ===================================================
 
 This package installs without rebuilding goodluckOS. There is also the
-glosfiles.zip package for the goodluckOS App Installer (PR #103).
+glosfiles.zip package for the goodluckOS App Installer (integrated into main in PR #103).
 
 Contents of this package:
   glosfiles/glosfiles       ARMv7 hard-float static binary (no extra libs needed)
@@ -47,7 +47,8 @@ Installing WITHOUT OTG through an SD card reader (TF-1):
          copy apps.puppy.entry to the root of HOME and rename the copy to
          apps.puppy.
   5. Eject the card, put it back in the console and power it on. Open the Puppy
-     menu again; the app appears under Applications > glosfiles.
+     menu again; the app appears under Apps > glosfiles (right below System on
+     the current goodluckOS main; at the end of the list on older builds).
 
 Installing through OTG (MTP/SSH) or downloading on the console:
   1. Copy the zip to /home/player/ (MTP or scp) or download it on the console:
@@ -57,7 +58,7 @@ Installing through OTG (MTP/SSH) or downloading on the console:
        unzip -oq glosfiles-r36s.zip -d glosfiles-install
        sh glosfiles-install/glosfiles-r36s/instalar-no-console.sh
   3. Open the Puppy menu again (or restart). The app appears under
-     Applications as "glosfiles".
+     Apps as "glosfiles".
 
 Updating: run the installer again with the new package. It replaces the binary
 and icon and updates the shortcut without duplicating the entry. When using the
@@ -68,8 +69,7 @@ Uninstalling: sh instalar-no-console.sh --uninstall
 
 Notes:
   - License: GPL-2.0-only. Copyright (C) 2026 Guilherme de Menezes Furtado.
-    The full license text is in LICENSE. The launcher patch derived from
-    goodluckOS is distributed under the same license.
+    The full license text is in LICENSE.
   - The repository is public, so unauthenticated wget works when GitHub is
     reachable; if not, use the SD card method (TF-1).
   - The installer can run as player or root (over SSH). As root, it gives the
@@ -80,13 +80,12 @@ Notes:
     "doas usb-mode.sh network" on the serial console. Console: 192.168.36.1.
   - To go back to MTP: "usb-mode.sh mtp". While USB networking is active, MTP
     is off.
-  - Menu group order belongs to the goodluckOS launcher. On the App Installer
-    build (PR #103) the Apps row is already right below System, but the classic
-    installation's Applications category still stays at the end on that build
-    (the launcher only recognises the name Apps). For the classic installation
-    on goodluckOS main, the repository includes
-    packaging/goodluckos-applications-row.patch to apply to the launcher and
-    rebuild the system.
+  - Menu group order belongs to the goodluckOS launcher. The classic
+    installation writes CATEGORY=Apps in apps.puppy; on the current goodluckOS
+    main (with the App Installer) the Apps row sits right below System,
+    together with apps installed through the App Installer. On older
+    goodluckOS builds the Apps row appears at the end of the list. No launcher
+    patch is needed.
 
 File viewer: press A on a text file (UTF-8, UTF-16 with BOM or ANSI/Windows-1252).
 Up/Down scroll, L1/R1 page and B closes; long lines wrap, binary files are

@@ -35,7 +35,7 @@ cp REVISAO.md "$STAGE/REVISAO.md"
 # Hash conferido pelo instalador antes de copiar o binario.
 ( cd "$STAGE" && sha256sum glosfiles/glosfiles > SHA256SUMS )
 
-# Pacote para o App Installer do goodluckOS (PR #103, branch appInstaller):
+# Pacote para o App Installer do goodluckOS (PR #103 mergeado na main em 2026-12-27):
 # zip de uma pasta com app.puppy + icone + binario + LICENSE, copiado para HOME/apps.
 APP_ZIP="dist/glosfiles.zip"
 APP_TMP="$(mktemp -d "${TMPDIR:-/tmp}/glosfiles-app-XXXXXX")"
@@ -56,7 +56,7 @@ rm -f "$APP_ZIP" "$APP_ZIP.sha256"
 cp README.md README.pt-BR.md REVISAO.md AGENTS.md LICENSE Makefile "$STAGE/fonte/"
 chmod 644 "$STAGE/fonte/LICENSE"
 cp -r src tests scripts "$STAGE/fonte/"
-cp packaging/app.puppy packaging/icon.png packaging/goodluckos-applications-row.patch \
+cp packaging/app.puppy packaging/icon.png \
    packaging/LEIA-ME.txt packaging/README.en.txt packaging/instalar-no-console.sh \
    packaging/apps.puppy.entry "$STAGE/fonte/packaging/"
 cp src/*.cpp src/*.hpp "$STAGE/fonte/packaging/rootfs/package/glosfiles/"

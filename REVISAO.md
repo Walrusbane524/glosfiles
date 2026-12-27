@@ -1,4 +1,4 @@
-# Revisão do glosfiles 1.3.0
+# Revisão do glosfiles 1.3.1
 
 Revisão feita em 2026-12-22 sobre o código inicial 1.0.0, confrontando-o com a especificação
 do explorador de arquivos e com o funcionamento real do goodluckOS (Puppy, `appctl`, HOME em
@@ -260,7 +260,8 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   do zip (644 em arquivos, 755 em diretorios/executaveis) independentemente do `umask`.
 - **Patch do launcher:** `packaging/goodluckos-applications-row.patch` e derivado de
   `rootfs/package/puppy/puppy.cpp` do goodluckOS (GPLv2) e traz aviso GPL-2.0-only no preambulo;
-  `git apply --check` continua aceitando o patch contra a `main` do goodluckOS.
+  `git apply --check` continua aceitando o patch contra a `main` do goodluckOS. Removido na 1.3.1,
+  quando a `main` passou a trazer a linha `Apps` e o App Installer e o patch deixou de aplicar.
 - **Verificacao:** `make verify-all` com Zig 0.17.1 e `qemu-arm-static` 8.2.2; conferido tambem
   que os dois zips contem `LICENSE` com o mesmo conteudo da raiz e que o leitor real aceita o zip
   com 4 arquivos. O repositorio foi tornado publico pelo dono em 2026-12-23.
@@ -305,3 +306,39 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   com poucos controles; UTF-16 sem BOM so e reconhecido para texto parecido com ASCII; largura
   de CJK/emoji continua contada como um caractere; leitor somente leitura, sem edicao, busca ou
   copia de trechos.
+
+## 1.3.1 - compatibilidade com a main do goodluckOS (2026-12-27)
+
+- **Contexto:** o PR #103 do goodluckOS (App Installer + linha `Apps` no launcher) foi mergeado na
+  `main` em 2026-12-27, commit `078c829924f59c08a37246c48005c432fcc035b1`. O
+  `rootfs/package/app-installer/app-installer.cpp` da main tem SHA-256
+  `b609a769820bfb6b209fa1940bf7c79e8af4babf1110c903df3de7302c7c3b46`, identico ao head revisado
+  do PR (`a7c9b18e14bdb46e25bd65d7373902e645c5ac12`).
+- **Entrega:** o instalador classico e `packaging/apps.puppy.entry` passam a gravar `CATEGORY=Apps`;
+  na main o launcher (`kAppsCategory = "Apps"` em `puppy.cpp`) coloca a linha `Apps` logo abaixo de
+  `System`, junto com os apps instalados pelo App Installer. Em builds antigos do goodluckOS, sem a
+  rotacao, a mesma entrada aparece como grupo `Apps` no fim da lista. O patch
+  `packaging/goodluckos-applications-row.patch` foi removido porque nao se aplica mais a main.
+  A ancora dos testes do App Installer foi para o commit `078c829` (`CodeZombie/goodluckOS`),
+  mantendo o mesmo SHA-256 do arquivo; README EN/PT, guias rapidos, `AGENTS.md`, `package.sh`,
+  `Makefile` e testes foram atualizados. Versao 1.3.1 nos 8 arquivos/10 pontos; nenhuma mudanca no
+  codigo do app alem da string de versao em `src/main.cpp`.
+- **Revisao independente (Seer):** aprovada nas duas frentes. Conferidos `puppy.cpp`
+  (`kAppsCategory`, leitura de `CATEGORY` e rotacao de `Apps` abaixo de `System`), `app.puppy` sem
+  `CATEGORY` (ignorado pelo App Installer), SHA-256 do `app-installer.cpp`, remocao do patch e
+  ausencia de referencias pendentes, `check-version` e `install_test.sh` com `sh` e `dash`.
+  Unico achado, de gravidade Baixa: faltava esta secao no `REVISAO.md`; corrigido aqui.
+- **Verificacao:** `make verify-all` com Zig 0.17.1 e `qemu-arm-static` 8.2.2: **1840/1840**
+  verificacoes unitarias, PTY PT/EN, ASan+UBSan, BusyBox, pacote ARM/QEMU e leitor C++ real do App
+  Installer aceitando `glosfiles.zip` 1.3.1 e recusando um zip corrompido; ShellCheck sem avisos;
+  `make check-version` PASS (1.3.1 em 8 arquivos/10 pontos).
+- **Validacao no R36S fisico:** as versoes 1.3.0 e 1.3.1 ainda aguardam o retorno do dono (leitor
+  de texto, botoes L1/R1/B no gamepad, legibilidade em 640x480, FAT32/TF-2, tela do App Installer e
+  launcher da main com a linha `Apps` e o `glosfiles.zip`). Nao declarar hardware como validado
+  antes do retorno.
+- **Riscos residuais:** a tela do App Installer e o launcher da main com a linha `Apps` nao foram
+  executados neste ambiente; so o leitor C++ real do instalador, o pacote e o binario ARM sob QEMU.
+  Em builds antigos a entrada classica aparece no fim da lista. Se a instalacao classica e a do App
+  Installer coexistirem com o mesmo nome, o launcher deduplica pela chave `Apps`/`glosfiles`
+  (a entrada de `HOME/apps` prevalece); desinstalar um metodo pode revelar o outro, entao remova um
+  antes de instalar o outro.

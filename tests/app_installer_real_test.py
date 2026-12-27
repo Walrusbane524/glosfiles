@@ -3,10 +3,11 @@
 # Copyright (C) 2026 Guilherme de Menezes Furtado
 """Executa o leitor de zip real do App Installer do goodluckOS contra um pacote.
 
-O codigo C++ e extraido do arquivo app-installer.cpp do PR #103 no commit fixado
-abaixo (o mesmo head revisado em 22/12/2026) e conferido por SHA-256 antes de
-compilar. Assim, se o PR mudar, este teste continua testando a ancora conhecida
-ate alguem atualizar ANCORA_COMMIT, ANCORA_SHA256 e as regras replicadas em
+O codigo C++ e extraido do arquivo app-installer.cpp da main do goodluckOS no
+commit fixado abaixo (merge do PR #103 em 2026-12-27; o arquivo e o mesmo head
+revisado em 22/12/2026) e conferido por SHA-256 antes de compilar. Assim, se o
+arquivo mudar, este teste continua testando a ancora conhecida ate alguem
+atualizar ANCORA_COMMIT, ANCORA_SHA256 e as regras replicadas em
 tests/app_zip_test.py.
 
 Uso:
@@ -28,9 +29,9 @@ import zipfile
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 
-ANCORA_COMMIT = "a7c9b18e14bdb46e25bd65d7373902e645c5ac12"
+ANCORA_COMMIT = "078c829924f59c08a37246c48005c432fcc035b1"
 ANCORA_URL = (
-    "https://raw.githubusercontent.com/muhammedbyk/goodluckOS/"
+    "https://raw.githubusercontent.com/CodeZombie/goodluckOS/"
     + ANCORA_COMMIT
     + "/rootfs/package/app-installer/app-installer.cpp"
 )
@@ -113,7 +114,7 @@ def build_harness(source):
 
     return """\
 // Gerado por tests/app_installer_real_test.py a partir de app-installer.cpp
-// do PR #103 no commit ANCORA_COMMIT. Nao edite a mao.
+// do goodluckOS (App Installer, PR #103 mergeado na main) no commit ANCORA_COMMIT. Nao edite a mao.
 #include <zlib.h>
 #include <algorithm>
 #include <cctype>

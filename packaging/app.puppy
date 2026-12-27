@@ -1,7 +1,8 @@
 # glosfiles para goodluckOS - manifesto do App Installer.
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 Guilherme de Menezes Furtado
-# Formato: docs/making-apps.md do goodluckOS (PR #103, branch appInstaller).
+# Formato: docs/making-apps.md do goodluckOS (App Installer mergeado na main
+# no PR #103, commit 078c829924f59c08a37246c48005c432fcc035b1).
 # O launcher executa COMMAND dentro da pasta do app, como usuario player;
 # com TERMINAL=1 o app recebe o console (tty1) pelo appctl.
 [ENTRY]
@@ -9,5 +10,5 @@ NAME=glosfiles
 DESCRIPTION=Browse and manage files with the gamepad
 COMMAND=./glosfiles
 ICON=icon.png
-VERSION=1.3.0
+VERSION=1.3.1
 TERMINAL=1
