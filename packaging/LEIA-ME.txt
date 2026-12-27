@@ -1,8 +1,20 @@
-glosfiles para goodluckOS (R36S) - versao 1.3.1
+glosfiles para goodluckOS (R36S) - versao 1.4.0
 ==============================================================
 
-Este pacote instala sem rebuild do goodluckOS. Tambem existe o pacote
-glosfiles.zip, para o App Installer do goodluckOS (integrado na main no PR #103).
+METODO PADRAO no goodluckOS atual (main com o App Installer, PR #103):
+  1. Baixe glosfiles.zip na pagina de Releases do repositorio.
+  2. Copie o zip para a pasta apps da HOME (/home/player/apps). Sem OTG, use
+     um leitor de cartao e copie para a pasta apps da particao HOME do
+     cartao TF-1, sem extrair o zip.
+  3. No console, abra System > App Installer, selecione glosfiles.zip e
+     confirme com A. O app aparece na linha Apps, logo abaixo de System.
+  Atualizar: copie o zip novo para HOME/apps e instale de novo (data/language
+  e preservado). Desinstalar: escolha glosfiles na aba de apps instalados.
+
+Este pacote e o INSTALADOR CLASSICO, alternativa para builds do goodluckOS
+anteriores ao App Installer (sem o PR #103) ou para quem prefere instalar por
+script em apps.puppy. Ele nao e necessario na main atual, mas continua
+funcionando nela e gravando CATEGORY=Apps.
 
 Conteudo deste pacote:
   glosfiles/glosfiles       binario ARMv7 hard-float, estatico (nao precisa de libs extras)
@@ -25,7 +37,7 @@ escolha "Idioma / Language"; tambem aceita --lang pt|en ou GLOSFILES_LANG.
 Precedencia: --lang > GLOSFILES_LANG > data/language salvo > idioma do sistema.
 O idioma escolhido no menu fica salvo em glosfiles/data/language.
 
-Instalacao SEM OTG pelo leitor de cartao SD (TF-1):
+Instalacao classica SEM OTG pelo leitor de cartao SD (TF-1):
   1. Desligue o console e remova o cartao TF-1 (o do sistema; o TF-2 e so jogos).
   2. No PC, abra a particao com rotulo HOME (no console ela e /home/player).
   3. Baixe glosfiles-r36s.zip na pagina de Releases e extraia.
@@ -46,7 +58,7 @@ Instalacao SEM OTG pelo leitor de cartao SD (TF-1):
      novo; o app aparece em Apps > glosfiles (logo abaixo de System na main
      atual do goodluckOS; em builds antigos, no fim da lista).
 
-Instalacao com OTG (MTP/SSH) ou baixando no proprio console:
+Instalacao classica com OTG (MTP/SSH) ou baixando no proprio console:
   1. Copie o zip para /home/player/ (MTP ou scp) ou baixe no proprio console:
        wget -O glosfiles-r36s.zip https://github.com/Walrusbane524/glosfiles/releases/latest/download/glosfiles-r36s.zip
   2. Descompacte e rode o instalador:
@@ -56,10 +68,11 @@ Instalacao com OTG (MTP/SSH) ou baixando no proprio console:
   3. Abra o menu do Puppy de novo (ou reinicie). O app aparece em
      Apps como "glosfiles".
 
-Atualizar: rode o instalador de novo com o pacote novo. Ele troca o binario
-e o icone, e atualiza o atalho sem duplicar a entrada. Pelo cartao no PC, use
---sd. O idioma salvo em glosfiles/data/language e preservado na atualizacao.
-Desinstalar: sh instalar-no-console.sh --uninstall
+Atualizar (classico): rode o instalador de novo com o pacote novo. Ele troca
+o binario e o icone, e atualiza o atalho sem duplicar a entrada. Pelo cartao
+no PC, use --sd. O idioma salvo em glosfiles/data/language e preservado na
+atualizacao.
+Desinstalar (classico): sh instalar-no-console.sh --uninstall
              (ou --uninstall --sd /media/$USER/HOME pelo cartao)
 
 Observacoes:

@@ -16,8 +16,8 @@ e no `README.pt-BR.md` (portugues).
   App Installer), `app_installer_real_test.py` (leitor C++ real do App Installer
   na main do goodluckOS, commit 078c829), `check_version.py` (consistencia de versao).
 - `scripts/`: `build-armhf.sh` (Zig 0.17.1 ou `arm-linux-gnueabihf-g++`),
-  `package.sh` (pacotes classico e App Installer em `dist/`, fora do Git) e
-  `make_icon.py` (gera `packaging/icon.png`).
+  `package.sh` (pacote padrao do App Installer e pacote classico alternativo em
+  `dist/`, fora do Git) e `make_icon.py` (gera `packaging/icon.png`).
 - `packaging/`: instalador classico POSIX, `apps.puppy.entry` (com
   `CATEGORY=Apps`), `app.puppy` + `icon.png` (pasta 192x128) do App Installer e
   arquivos opcionais do Buildroot.
@@ -29,6 +29,10 @@ e no `README.pt-BR.md` (portugues).
 - Licenca `GPL-2.0-only`: manter `LICENSE` nos pacotes classico, do App Installer e do
   Buildroot, avisos SPDX/copyright nos fontes/scripts/testes/pacotes. Nao ha mais patch
   do launcher: a main do goodluckOS ja traz a linha `Apps` e o App Installer.
+- Metodo padrao de instalacao no goodluckOS atual: App Installer (`glosfiles.zip`, copiado
+  para `HOME/apps`); o instalador classico (`glosfiles-r36s.zip`) e alternativa para builds
+  sem o App Installer. Manter isso explicito no README PT/EN, nos guias dos pacotes e na
+  release.
 - Binario armhf estatico, hard-float, Cortex-A7, sem bibliotecas novas no console.
 - Escrita permitida so em `/home/player` e `/media/external` montado; nunca derivar
   a area gravavel de `$HOME` (desenvolvimento usa `--allow-write` explicito).
@@ -147,6 +151,8 @@ Antes de fechar a entrega ou abrir PR:
 Checklist de release: atualizar os 8 arquivos documentados, rodar `make verify-all` (e
 `make check-app-zip QEMU=... ZIG=...`), criar commit e tag `vX.Y.Z`, enviar ao
 GitHub e anexar na release `dist/glosfiles.zip`, `glosfiles.zip.sha256`,
-`glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` e `dist/glosfiles-armhf`. Sempre
-atualize a release junto com a `main`; anote em `REVISAO.md` o que foi verificado,
-o que ficou pendente e o retorno da validacao do dono no R36S fisico.
+`glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` e `dist/glosfiles-armhf`. Na
+release, deixe claro que `glosfiles.zip` (App Installer) e o metodo padrao e
+`glosfiles-r36s.zip` (instalador classico) e o alternativo. Sempre atualize a
+release junto com a `main`; anote em `REVISAO.md` o que foi verificado, o que
+ficou pendente e o retorno da validacao do dono no R36S fisico.

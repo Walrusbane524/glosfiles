@@ -1,8 +1,20 @@
-glosfiles for goodluckOS (R36S) - version 1.3.1
+glosfiles for goodluckOS (R36S) - version 1.4.0
 ===================================================
 
-This package installs without rebuilding goodluckOS. There is also the
-glosfiles.zip package for the goodluckOS App Installer (integrated into main in PR #103).
+DEFAULT METHOD on current goodluckOS (main with the App Installer, PR #103):
+  1. Download glosfiles.zip from the repository Releases page.
+  2. Copy the zip into the HOME apps folder (/home/player/apps). Without OTG,
+     use a card reader and copy it into the apps folder of the TF-1 HOME
+     partition; do not extract the zip.
+  3. On the console, open System > App Installer, select glosfiles.zip and
+     confirm with A. The app appears in the Apps row, right below System.
+  Update: copy the new zip into HOME/apps and install it again (data/language
+  is preserved). Uninstall: choose glosfiles on the installed apps tab.
+
+This package is the CLASSIC INSTALLER, an alternative for goodluckOS builds
+older than the App Installer (without PR #103) or for anyone who prefers
+installing by script into apps.puppy. It is not required on current main, but
+still works there and writes CATEGORY=Apps.
 
 Contents of this package:
   glosfiles/glosfiles       ARMv7 hard-float static binary (no extra libs needed)
@@ -27,7 +39,7 @@ GLOSFILES_LANG. Precedence: --lang > GLOSFILES_LANG > saved data/language >
 system language. The language chosen in the menu is saved in
 glosfiles/data/language.
 
-Installing WITHOUT OTG through an SD card reader (TF-1):
+Classic installation WITHOUT OTG through an SD card reader (TF-1):
   1. Power off the console and remove the TF-1 card (the system card; TF-2 is
      for games only).
   2. On the PC, open the partition labelled HOME (on the console it is
@@ -50,7 +62,7 @@ Installing WITHOUT OTG through an SD card reader (TF-1):
      menu again; the app appears under Apps > glosfiles (right below System on
      the current goodluckOS main; at the end of the list on older builds).
 
-Installing through OTG (MTP/SSH) or downloading on the console:
+Classic installation through OTG (MTP/SSH) or downloading on the console:
   1. Copy the zip to /home/player/ (MTP or scp) or download it on the console:
        wget -O glosfiles-r36s.zip https://github.com/Walrusbane524/glosfiles/releases/latest/download/glosfiles-r36s.zip
   2. Unpack it and run the installer:
@@ -60,11 +72,11 @@ Installing through OTG (MTP/SSH) or downloading on the console:
   3. Open the Puppy menu again (or restart). The app appears under
      Apps as "glosfiles".
 
-Updating: run the installer again with the new package. It replaces the binary
-and icon and updates the shortcut without duplicating the entry. When using the
-card reader on a PC, pass --sd. The language saved in glosfiles/data/language is
-preserved during updates.
-Uninstalling: sh instalar-no-console.sh --uninstall
+Updating (classic): run the installer again with the new package. It replaces
+the binary and icon and updates the shortcut without duplicating the entry.
+When using the card reader on a PC, pass --sd. The language saved in
+glosfiles/data/language is preserved during updates.
+Uninstalling (classic): sh instalar-no-console.sh --uninstall
               (or --uninstall --sd /media/$USER/HOME through the card)
 
 Notes:

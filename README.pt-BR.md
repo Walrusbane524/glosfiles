@@ -2,27 +2,30 @@
 
 Explorador de arquivos em modo texto, controlado pelo gamepad, para o **R36S com goodluckOS**.
 Escrito em C++17, sem ncurses/SDL, com leitura direta de `/dev/input/event*`. O binário armhf é
-estático: **a instalação é só copiar o binário e adicionar um atalho no menu, sem rebuildar o
-goodluckOS**. A interface tem **português e inglês no mesmo binário**; não há duas versões do app
-para baixar nem segunda cópia do executável.
+estático: **o método padrão é instalar o `glosfiles.zip` pelo App Installer do goodluckOS, sem
+rebuildar o sistema**; o instalador clássico (`glosfiles-r36s.zip`) continua disponível como
+alternativa para builds sem o App Installer. A interface tem **português e inglês no mesmo
+binário**; não há duas versões do app para baixar nem segunda cópia do executável.
 
 - Repositório: <https://github.com/Walrusbane524/glosfiles>
-- Versão atual: **1.3.1**
+- Versão atual: **1.4.0**
 - English version: [README.md](README.md)
 - Revisão de código e riscos conhecidos: [REVISAO.md](REVISAO.md)
 - Licença: **GPL-2.0-only** ([LICENSE](LICENSE))
 - Guia para quem mexe no código (invariantes, comandos e portão de revisão):
   [AGENTS.md](AGENTS.md)
 
-## Instalação pelo App Installer (goodluckOS main)
+## Instalação padrão: App Installer (goodluckOS main)
 
-O pacote `glosfiles.zip` segue o formato de apps do **App Installer** do goodluckOS
+O método padrão no goodluckOS atual é instalar o pacote `glosfiles.zip` pelo **App Installer**.
+O pacote segue o formato de apps do goodluckOS
 ([PR #103](https://github.com/CodeZombie/goodluckOS/pull/103), mergeado na `main` em 2026-12-27 no
-commit `078c829924f59c08a37246c48005c432fcc035b1`). Funciona em builds do goodluckOS que já tenham
-o App Installer e a linha **Apps** do launcher (a `main` desde esse merge).
+commit `078c829924f59c08a37246c48005c432fcc035b1`). Funciona em builds que já tenham o App
+Installer e a linha **Apps** do launcher (a `main` desde esse merge).
 
 1. Baixe `glosfiles.zip` na página de Releases e copie para a pasta `apps` da HOME
-   (`/home/player/apps`; no PC, com o cartão TF-1 no leitor, é a pasta `apps` da partição HOME).
+   (`/home/player/apps`; sem OTG, copie pela partição HOME do cartão TF-1 no leitor de cartões,
+   sem extrair o zip).
 2. No console, abra **System > App Installer**.
 3. Selecione `glosfiles.zip` na aba de zips e confirme com **A** (o diálogo pede confirmação).
    O instalador confere o pacote inteiro (CRC de cada arquivo, nomes, espaço livre), extrai para
@@ -49,7 +52,7 @@ NAME=glosfiles
 DESCRIPTION=Browse and manage files with the gamepad
 COMMAND=./glosfiles
 ICON=icon.png
-VERSION=1.3.1
+VERSION=1.4.0
 TERMINAL=1
 ```
 
@@ -63,8 +66,10 @@ do PR #103; o arquivo é idêntico ao head revisado `a7c9b18`).
 `tests/app_installer_real_test.py` compila o leitor C++ real desse commit e confere o
 `glosfiles.zip` (além de recusar um zip corrompido).
 
-## Instalação sem rebuildar o sistema (goodluckOS padrão)
+## Método alternativo: instalador clássico (goodluckOS sem App Installer)
 
+Use o instalador clássico em builds do goodluckOS anteriores ao App Installer (sem o PR #103) ou
+se preferir instalar por script em `apps.puppy`; na `main` atual, prefira o App Installer acima.
 O pacote pronto está em [Releases](https://github.com/Walrusbane524/glosfiles/releases/latest):
 `glosfiles-r36s.zip`. Ele contém o binário ARM, o instalador, o `SHA256SUMS`, a documentação em
 português e inglês e o código-fonte.
@@ -159,7 +164,7 @@ ssh root@192.168.36.1
 As credenciais padrão do goodluckOS são `root` / `root`; troque a senha se ainda não trocou.
 Enquanto a rede USB está ativa, o MTP fica desligado. `usb-mode.sh mtp` volta ao MTP.
 
-### Atualizar e desinstalar
+### Atualizar e desinstalar (instalador clássico)
 
 - **Atualizar:** baixe o zip novo e rode o instalador de novo (no console, ou no PC com
   `--sd` apontando para a partição HOME montada). O binário é trocado de forma atômica e o
@@ -200,8 +205,9 @@ ocultos, locais, **idioma / language**, ajuda e sair.
 - Um único binário contém as duas interfaces (cerca de alguns KB de texto a mais, em vez de um
   segundo executável estático de ~680 KB e outra entrada no launcher).
 - No menu **Start**, o item **Idioma / Language** alterna entre português e inglês na hora; a
-  escolha fica salva em `data/language` dentro da pasta do app (no clássico,
-  `/home/player/glosfiles/data/language`; o instalador preserva esse arquivo na atualização).
+  escolha fica salva em `data/language` dentro da pasta do app (no App Installer,
+  `/home/player/apps/glosfiles/data/language`; no clássico, `/home/player/glosfiles/data/language`;
+  o instalador e o App Installer preservam esse arquivo na atualização).
 - Também dá para fixar por linha de comando: `--lang pt`, `--lang en` ou `GLOSFILES_LANG=en`.
   A precedência é `--lang` > `GLOSFILES_LANG` > `data/language` salvo >
   `LC_ALL`/`LC_MESSAGES`/`LANG` (prefixo `en` ou `pt`) > português. `--help` também respeita
@@ -218,7 +224,7 @@ Installer; quem decide essa ordem é o goodluckOS e o glosfiles só escreve o bl
 Em builds antigos do goodluckOS, sem a rotação da linha Apps, a mesma entrada aparece como grupo
 **Apps** no fim da lista. O antigo patch opcional `goodluckos-applications-row.patch` foi removido
 na 1.3.1 porque o launcher da main já inclui a rotação e o patch não se aplica mais; a instalação
-pelo App Installer (`glosfiles.zip`) continua sendo o caminho recomendado na `main` atual.
+pelo App Installer (`glosfiles.zip`) é o método padrão na `main` atual.
 
 ### Teclado virtual
 
@@ -310,9 +316,10 @@ tenta `arm-linux-gnueabihf-g++`. Os dois caminhos compilam com `-Wall -Wextra -W
 (assim como o `make` nativo). Saídas em `dist/` (fora do Git):
 
 - `glosfiles-armhf`: ELF32 ARM, EABI5, hard-float, estático, stripped.
-- `glosfiles.zip` e `.sha256`: pacote do App Installer (goodluckOS main, PR #103), com
+- `glosfiles.zip` e `.sha256`: **pacote padrão**, do App Installer (goodluckOS main, PR #103), com
   `app.puppy`, `icon.png`, o binário e `LICENSE`, para copiar em `HOME/apps`.
-- `glosfiles-r36s.zip` e `.sha256`: pacote do instalador clássico para instalar no console.
+- `glosfiles-r36s.zip` e `.sha256`: pacote alternativo do instalador clássico, para builds sem o
+  App Installer ou instalação por script no console.
 - `glosfiles-r36s/SHA256SUMS`: hash interno conferido pelo instalador clássico.
 
 `make check-app-zip` detecta `qemu-arm-static` no `PATH` (ou aceita `QEMU=/caminho`) e roda:
@@ -350,7 +357,9 @@ dentro do `glosfiles-r36s.zip` da mesma release.
    gera `dist/glosfiles.zip` e `dist/glosfiles-r36s.zip`).
 3. Crie o commit, a tag (`git tag vX.Y.Z`) e envie para o GitHub.
 4. Crie a release no GitHub e anexe `dist/glosfiles.zip`, `glosfiles.zip.sha256`,
-   `glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` e `dist/glosfiles-armhf`.
+   `glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` e `dist/glosfiles-armhf`. Deixe claro na
+   release que `glosfiles.zip` (App Installer) é o método padrão e `glosfiles-r36s.zip`
+   (instalador clássico) é o alternativo.
 
 ## Integração opcional no Buildroot
 
@@ -387,7 +396,7 @@ README.md       documentação em inglês; README.pt-BR.md é a versão em portu
 
 ## Limitações e o que falta verificar no aparelho real
 
-- O pacote do App Installer (`glosfiles.zip`) foi validado contra as regras e o leitor C++ real
+- O pacote padrão do App Installer (`glosfiles.zip`) foi validado contra as regras e o leitor C++ real
   do `app-installer.cpp` no commit `078c829924f59c08a37246c48005c432fcc035b1` da `main` do
   goodluckOS (PR #103 mergeado) e executado extraído em emulação; não foi instalado pela tela do
   App Installer nem aberto pelo launcher da main em um console. Se o `app-installer.cpp` ou o
@@ -397,7 +406,7 @@ README.md       documentação em inglês; README.pt-BR.md é a versão em portu
   AddressSanitizer/UBSan) e com o binário armhf sob QEMU. Ainda precisam de confirmação no
   hardware: leitura do gamepad real, fonte/cores no console 640x480, montagem e remoção real do
   TF-2 e velocidade de cópia em cartões SD. O dono valida cada versão no R36S físico e registra o
-  resultado no [REVISAO.md](REVISAO.md); as versões 1.3.0 e 1.3.1 aguardam essa conferência.
+  resultado no [REVISAO.md](REVISAO.md); as versões 1.3.0, 1.3.1 e 1.4.0 aguardam essa conferência.
 - O instalador foi testado em pastas temporárias com `sh`, `dash` e BusyBox `sh` (este último
   automatizado em `make test-busybox` e no CI), não em uma partição FAT32 real do console. Em
   FAT32, `chmod`/`chown` podem não ter efeito; as permissões vêm da montagem da HOME.
@@ -426,6 +435,10 @@ README.md       documentação em inglês; README.pt-BR.md é a versão em portu
 
 ## Registro
 
+- **1.4.0 (2026-12-27):** o App Installer (`glosfiles.zip`) passa a ser o método padrão de
+  instalação na documentação PT/EN, nos guias dos pacotes e no `AGENTS.md`; o instalador clássico
+  (`glosfiles-r36s.zip`) fica como alternativa para builds do goodluckOS sem o App Installer. Sem
+  mudança de comportamento do binário; versão atualizada nos 8 arquivos/10 pontos.
 - **1.3.1 (2026-12-27):** compatibilidade com a `main` do goodluckOS depois do PR #103 (App
   Installer e linha **Apps** do launcher mergeados): âncora do App Installer movida para o commit
   `078c829` da main (mesmo SHA-256 do `app-installer.cpp`); o instalador clássico e o

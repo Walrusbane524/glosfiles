@@ -6,7 +6,7 @@
 #
 ################################################################################
 
-GLOSFILES_VERSION = 1.3.1
+GLOSFILES_VERSION = 1.4.0
 GLOSFILES_SITE = $(GLOSFILES_PKGDIR)
 GLOSFILES_SITE_METHOD = local
 GLOSFILES_LICENSE = GPL-2.0-only

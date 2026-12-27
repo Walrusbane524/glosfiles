@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 Guilherme de Menezes Furtado
-# Monta o pacote que o usuario copia para o PC/cartao SD.
+# Monta os pacotes: glosfiles.zip (padrao, App Installer) e glosfiles-r36s.zip
+# (alternativo, instalador classico) para copiar ao PC/cartao SD.
 # Uso: ./scripts/package.sh [caminho-do-binario-armhf]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -35,8 +36,9 @@ cp REVISAO.md "$STAGE/REVISAO.md"
 # Hash conferido pelo instalador antes de copiar o binario.
 ( cd "$STAGE" && sha256sum glosfiles/glosfiles > SHA256SUMS )
 
-# Pacote para o App Installer do goodluckOS (PR #103 mergeado na main em 2026-12-27):
-# zip de uma pasta com app.puppy + icone + binario + LICENSE, copiado para HOME/apps.
+# Pacote padrao para o App Installer do goodluckOS (PR #103 mergeado na main em
+# 2026-12-27): zip de uma pasta com app.puppy + icone + binario + LICENSE,
+# copiado para HOME/apps.
 APP_ZIP="dist/glosfiles.zip"
 APP_TMP="$(mktemp -d "${TMPDIR:-/tmp}/glosfiles-app-XXXXXX")"
 trap 'rm -rf "$APP_TMP"' EXIT
@@ -82,8 +84,8 @@ chmod 755 "$STAGE/glosfiles/glosfiles" "$STAGE/instalar-no-console.sh" \
 ( cd dist && zip -qr "$(basename "$ZIP")" "$(basename "$STAGE")" )
 # Nome relativo a dist/, para o arquivo funcionar com `sha256sum -c` depois do download.
 ( cd dist && sha256sum "$(basename "$ZIP")" > "$(basename "$ZIP").sha256" )
-echo "Pacote: $ZIP"
+echo "Pacote alternativo (instalador classico): $ZIP"
 unzip -l "$ZIP" | tail -n 8
-echo "Pacote App Installer: $APP_ZIP"
+echo "Pacote padrao (App Installer): $APP_ZIP"
 unzip -l "$APP_ZIP"
 sha256sum "$ZIP" "$APP_ZIP" "$BIN"

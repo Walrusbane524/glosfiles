@@ -1,4 +1,4 @@
-# Revisão do glosfiles 1.3.1
+# Revisão do glosfiles 1.4.0
 
 Revisão feita em 2026-12-22 sobre o código inicial 1.0.0, confrontando-o com a especificação
 do explorador de arquivos e com o funcionamento real do goodluckOS (Puppy, `appctl`, HOME em
@@ -342,3 +342,42 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   Installer coexistirem com o mesmo nome, o launcher deduplica pela chave `Apps`/`glosfiles`
   (a entrada de `HOME/apps` prevalece); desinstalar um metodo pode revelar o outro, entao remova um
   antes de instalar o outro.
+
+## 1.4.0 - App Installer como metodo padrao de instalacao (2026-12-27)
+
+- **Contexto:** com o App Installer ja integrado a `main` do goodluckOS (PR #103), o dono pediu
+  que a instalacao por ele (`glosfiles.zip`) seja o metodo padrao do glosfiles. Antes, o README
+  ja listava o App Installer primeiro e o chamava de recomendado numa nota sobre o launcher, mas a
+  introducao e os guias rapidos ainda apresentavam "copiar o binario/instalar pelo script" como o
+  caminho principal, e o pacote classico aparecia como equivalente.
+- **Entrega:** README.md e README.pt-BR.md passam a abrir com "Default installation: App Installer"
+  / "Instalacao padrao: App Installer", incluindo a rota sem OTG pelo cartao TF-1 (copiar o zip
+  para `HOME/apps` sem extrair); o instalador classico virou "Metodo alternativo" para builds sem o
+  App Installer. Os guias dentro de `glosfiles-r36s.zip` (`packaging/LEIA-ME.txt` e
+  `packaging/README.en.txt`) comecam com os passos do metodo padrao e identificam o pacote como o
+  instalador classico alternativo. `AGENTS.md` ganhou o invariante do metodo padrao e a nota no
+  checklist de release; `scripts/package.sh` rotula os pacotes como padrao (App Installer) e
+  alternativo (classico); listas de saidas e changelog atualizados. Versao 1.4.0 nos 8
+  arquivos/10 pontos; nenhuma mudanca de logica do app alem do texto de `--version` em
+  `src/main.cpp`.
+- **Revisao independente (Seer):** aprovada nas duas frentes, sem achados de seguranca/correcao
+  ou de instalacao/especificacao. Conferidos `puppy.cpp` (`App Installer` em `CATEGORY=System` e
+  rotacao da linha `Apps` abaixo de `System`), `app-installer.cpp` (`HOME/apps`, aba de zips,
+  confirmacao com A, CRC/nomes/espaco livre, remocao do zip, preservacao de `data/` no update e
+  desinstalacao pela aba de instalados), `package.sh` gerando e rotulando os dois zips e o
+  `--uninstall` seguro do instalador classico. Unico achado, de gravidade Baixa e opcional: a
+  secao de idioma so citava o caminho classico de `data/language`; corrigido nos dois READMEs com
+  o caminho do App Installer (`/home/player/apps/glosfiles/data/language`).
+- **Verificacao:** `make verify-all` com Zig 0.17.1 e `qemu-arm-static` 8.2.2: **1840/1840**
+  verificacoes unitarias, PTY PT/EN, ASan+UBSan, BusyBox, pacote ARM/QEMU e leitor C++ real do App
+  Installer aceitando `glosfiles.zip` 1.4.0 e recusando um zip corrompido; ShellCheck sem avisos;
+  `make check-version` PASS (1.4.0 em 8 arquivos/10 pontos).
+- **Validacao no R36S fisico:** as versoes 1.3.0, 1.3.1 e 1.4.0 ainda aguardam o retorno do dono
+  (leitor de texto, botoes L1/R1/B no gamepad, legibilidade em 640x480, FAT32/TF-2, tela do App
+  Installer e launcher da main com a linha `Apps` e o `glosfiles.zip`). Nao declarar hardware como
+  validado antes do retorno.
+- **Riscos residuais:** a mudanca e de documentacao, rotulos e versao; o comportamento do binario
+  e o formato dos pacotes continuam os da 1.3.1. A tela do App Installer e o launcher da main com a
+  linha `Apps` nao foram executados neste ambiente; so o leitor C++ real do instalador, o pacote e
+  o binario ARM sob QEMU. Em builds antigos sem o App Installer, o instalador classico continua
+  sendo o caminho necessario; nao manter as duas instalacoes ao mesmo tempo.
