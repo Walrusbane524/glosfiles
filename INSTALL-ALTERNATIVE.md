@@ -112,10 +112,11 @@ so yet. While USB networking is active, MTP is off. `usb-mode.sh mtp` switches b
   `--uninstall --sd /media/$USER/HOME` through the card reader). This removes the binary, the
   icon, the saved language and only the glosfiles block; all other apps are kept.
 
-The classic installer also copies `icon.png` (a white folder in a thin outline on a transparent
-background, 192x128) and sets `ICON=/home/player/glosfiles/icon.png` in `apps.puppy`. The launcher
-draws icons up to 192x128 at their original size; the old square goodluckOS logo icon was larger
-and had its top and bottom cropped.
+The classic installer also copies `icon.png` (a light folder in a thin outline on a transparent
+background, 48x48, matching the goodluckOS system icons) and sets
+`ICON=/home/player/glosfiles/icon.png` in `apps.puppy`. The launcher draws icons up to 192x128
+at their original size; the old square goodluckOS logo icon was larger and had its top and
+bottom cropped.
 
 ## Launcher group order (classic installer)
 

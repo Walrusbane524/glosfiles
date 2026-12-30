@@ -287,9 +287,10 @@ def validate(zip_path):
     w, h = png_size(icon)
     need(1 <= w <= MAX_ICON_SIDE and 1 <= h <= MAX_ICON_SIDE,
          "icone: %dx%d excede o limite %dx%d" % (w, h, MAX_ICON_SIDE, MAX_ICON_SIDE))
-    # O launcher desenha ate 192x128 no tamanho original; maior que isso e cortado.
-    need((w, h) == (192, 128),
-         "icone: precisa ser 192x128 para preencher o tile sem corte (obtido %dx%d)" % (w, h))
+    # making-apps.md: ate 192x128 e desenhado no tamanho original; 48x48 e o
+    # mesmo tamanho dos icones do sistema (apps, instalador, guia etc.).
+    need((w, h) == (48, 48),
+         "icone: precisa ser 48x48 como os icones do sistema (obtido %dx%d)" % (w, h))
     print("ok    icone: PNG %dx%d, %d bytes" % (w, h, len(icon)))
 
     bin_entry = prefix + BIN_NAME

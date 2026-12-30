@@ -14,6 +14,7 @@ import sys
 import tempfile
 import termios
 import time
+import zipfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -279,7 +280,7 @@ def run_english(binary, qemu=None):
         s.send(b"m")
         s.wait_for("Language / Idioma: English", label="item de idioma")
         s.wait_for("Exit", label="menu em ingles")
-        for _ in range(7):
+        for _ in range(9):
             s.send(b"\x1b[B", pause=0.08)
         s.send(b"\r")
         # A tela inteira e redesenhada: o titulo vem antes da mensagem no quadro.
@@ -341,7 +342,7 @@ def run_english(binary, qemu=None):
         s4.wait_for("Explorador R36S", label="app com manifesto inicia em portugues")
         s4.send(b"m")
         s4.wait_for("Idioma / Language: Portugues", label="menu no app com manifesto")
-        for _ in range(7):
+        for _ in range(9):
             s4.send(b"\x1b[B", pause=0.08)
         s4.send(b"\r")
         s4.wait_for("R36S File Explorer", label="troca para ingles no app com manifesto")
@@ -386,7 +387,7 @@ def run_english(binary, qemu=None):
         s4b.wait_for("Explorador R36S", label="FIFO de idioma nao trocou o idioma padrao")
         s4b.send(b"m")
         s4b.wait_for("Idioma / Language: Portugues", label="menu com FIFO de idioma")
-        for _ in range(7):
+        for _ in range(9):
             s4b.send(b"\x1b[B", pause=0.08)
         s4b.send(b"\r")
         s4b.wait_for("R36S File Explorer", label="troca de idioma sobre FIFO")
@@ -444,6 +445,82 @@ def run_english(binary, qemu=None):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def run_zip(binary, qemu=None):
+    tmp = tempfile.mkdtemp(prefix="glosfiles-pty-zip-")
+    s = None
+    try:
+        home = os.path.join(tmp, "home")
+        other = os.path.join(tmp, "other")
+        os.makedirs(os.path.join(home, "pasta"))
+        os.makedirs(other)
+        with open(os.path.join(home, "pasta", "arquivo.txt"), "w") as f:
+            f.write("A" * 4000 + "fim\n")
+        with zipfile.ZipFile(os.path.join(home, "extra.zip"), "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("extra/novo.txt", "conteudo vindo do zip\n" * 20)
+            z.writestr("extra/sub/dois.txt", "dois")
+        env = base_env(home)
+        env["GLOSFILES_LANG"] = "pt"
+        cmd = []
+        if qemu:
+            cmd.append(qemu)
+        cmd += [binary, "--path", home, "--other", other, "--allow-write", tmp]
+        s = Session(cmd, env)
+        s.wait_for("Explorador R36S", label="tela inicial zip")
+        s.wait_for("Selecionado: pasta/", label="pasta selecionada")
+
+        # Compactar a pasta pasta/ -> pasta.zip (item 6 do menu: Compactar em ZIP)
+        s.send(b"m")
+        s.wait_for("Compactar em ZIP", label="menu compactar")
+        for _ in range(6):
+            s.send(b"\x1b[B", pause=0.08)
+        s.send(b"\r")
+        s.wait_for("ZIP criado: pasta.zip", label="zip criado")
+        zpath = os.path.join(home, "pasta.zip")
+        assert os.path.isfile(zpath), "pasta.zip nao foi criado"
+        with zipfile.ZipFile(zpath) as z:
+            assert z.testzip() is None, "pasta.zip corrompido pelo Python"
+            assert z.read("pasta/arquivo.txt") == ("A" * 4000 + "fim\n").encode(), \
+                "conteudo do pasta.zip errado"
+            assert any(i.compress_type == zipfile.ZIP_DEFLATED for i in z.infolist()), \
+                "pasta.zip nao usou Deflate em arquivo compressivel"
+
+        # Selecionar extra.zip (extra.zip vem antes de pasta.zip) e extrair (item 5).
+        s.send(b"\x1b[A", pause=0.15)
+        s.wait_for("Selecionado: extra.zip", label="selecionou extra.zip")
+        s.send(b"m")
+        s.wait_for("Extrair ZIP", label="menu extrair")
+        for _ in range(5):
+            s.send(b"\x1b[B", pause=0.08)
+        s.send(b"\r")
+        s.wait_for("Extraido: extra.zip", label="zip extraido")
+        with open(os.path.join(home, "extra", "novo.txt")) as f:
+            assert f.read() == "conteudo vindo do zip\n" * 20, "extra/novo.txt errado"
+        with open(os.path.join(home, "extra", "sub", "dois.txt")) as f:
+            assert f.read() == "dois", "extra/sub/dois.txt errado"
+
+        # Extrair de novo deve mostrar erro de destino existente.
+        s.send(b"m")
+        s.wait_for("Extrair ZIP", label="menu extrair de novo")
+        for _ in range(5):
+            s.send(b"\x1b[B", pause=0.08)
+        s.send(b"\r")
+        s.wait_for("ja existe", label="conflito de destino no zip")
+        s.send(b"\r", pause=0.2)
+
+        # Sair pelo menu.
+        s.send(b"m")
+        s.wait_for("Menu", label="menu para sair zip")
+        s.send(b"\x1b[A")
+        s.send(b"\r")
+        rc = s.finish()
+        assert rc == 0, "codigo de saida %r" % rc
+        print("PASS pty zip:", " ".join(cmd))
+    finally:
+        if s is not None:
+            s.close()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     qemu = None
@@ -456,6 +533,7 @@ if __name__ == "__main__":
     try:
         run(os.path.abspath(args[0]), qemu)
         run_english(os.path.abspath(args[0]), qemu)
+        run_zip(os.path.abspath(args[0]), qemu)
     except Exception as exc:  # noqa: BLE001
         print("FALHA pty:", exc, file=sys.stderr)
         sys.exit(1)

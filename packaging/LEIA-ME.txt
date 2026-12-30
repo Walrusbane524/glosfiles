@@ -18,7 +18,7 @@ funcionando nela e gravando CATEGORY=Apps.
 
 Conteudo deste pacote:
   glosfiles/glosfiles       binario ARMv7 hard-float, estatico (nao precisa de libs extras)
-  glosfiles/icon.png        icone de pasta 192x128 (traco claro, fundo transparente)
+  glosfiles/icon.png        icone de pasta 48x48 no padrao do goodluckOS (traco claro, fundo transparente)
   SHA256SUMS                hash conferido pelo instalador antes de copiar
   instalar-no-console.sh    instalador/atualizador/desinstalador
   apps.puppy.entry          exemplo de atalho para o menu do Puppy
@@ -101,6 +101,10 @@ Leitor de arquivos: pressione A em um arquivo de texto (UTF-8, UTF-16 com BOM
 ou ANSI/Windows-1252). Cima/Baixo rolam, L1/R1 pagina e B fecha; linhas
 longas quebram, binarios sao recusados e os limites sao 16 MB e 100.000 linhas
 visuais. Somente leitura.
+
+ZIP: no menu Start, "Extrair ZIP" extrai o .zip selecionado na pasta atual
+(stored/Deflate, sem sobrescrever) e "Compactar em ZIP" cria <nome>.zip do
+arquivo ou pasta selecionada (sem senha/ZIP64/symlink).
 
 Controles:
   D-pad / stick analogico ........ move a selecao

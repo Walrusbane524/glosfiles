@@ -33,7 +33,8 @@ Installer e a linha **Apps** do launcher (a `main` desde esse merge).
    O instalador confere o pacote inteiro (CRC de cada arquivo, nomes, espaço livre), extrai para
    `HOME/apps/glosfiles` e apaga o zip.
 4. Volte ao launcher: o app aparece na linha **Apps** (logo abaixo de System) como
-   **glosfiles**, com o ícone de pasta 192x128. Para abrir, pressione **A**.
+   **glosfiles**, com o ícone de pasta 48x48 no mesmo tamanho dos ícones do sistema. Para abrir,
+   pressione **A**.
 5. Para fechar: menu **Start > Sair**, ou **START + SELECT** (fecha qualquer app pelo `appctl`;
    o glosfiles trata o `SIGTERM` restaurando o terminal).
 
@@ -57,7 +58,7 @@ VERSION=1.4.0
 TERMINAL=1
 ```
 
-O zip contém 4 arquivos (`app.puppy`, `icon.png` de 192x128, o binário ARM estático e
+O zip contém 4 arquivos (`app.puppy`, `icon.png` de 48x48, o binário ARM estático e
 `LICENSE`). Ele foi
 validado com as mesmas regras do leitor de zip do `app-installer.cpp` do App Installer (sem
 zip64, senha, links ou caminhos fora da pasta; CRC de cada arquivo; ícone PNG), e o comando do
@@ -86,8 +87,9 @@ use `--swap-ab` no comando do atalho ou `GLOSFILES_SWAP_AB=1`.
 
 ### Menu Start
 
-Copiar para o outro painel, mover para o outro painel, renomear, nova pasta, apagar, mostrar
-ocultos, locais, **idioma / language**, ajuda e sair.
+Copiar para o outro painel, mover para o outro painel, renomear, nova pasta, apagar,
+**Extrair ZIP**, **Compactar em ZIP**, mostrar ocultos, locais, **idioma / language**, ajuda e
+sair.
 
 ### Idioma (português e inglês)
 
@@ -146,6 +148,10 @@ altera o arquivo.
 - Operações de copiar, mover, apagar (com confirmação), renomear e criar pasta.
 - Leitor de texto somente leitura aberto com **A** em um arquivo de texto legível; binários são
   recusados com mensagem clara.
+- Suporte a ZIP no menu **Start**: **Extrair ZIP** extrai o `.zip` selecionado na pasta atual
+  (stored/Deflate, com CRC conferido e sem sobrescrever), e **Compactar em ZIP** cria
+  `<nome>.zip` a partir do arquivo ou pasta selecionada (Deflate quando reduz o tamanho, stored
+  caso contrário), com progresso e cancelamento.
 - Atalhos para Home, ROMs, Saves e Estados do RetroArch, cartão TF-2 (quando montado) e raiz do
   sistema (somente leitura).
 - Cópia com verificação de espaço, arquivo temporário oculto de nome curto, `fsync` e troca
@@ -260,10 +266,11 @@ build futuro do goodluckOS. Os arquivos estão em `packaging/rootfs/package/glos
 ## Estrutura
 
 ```text
-src/            codigo C++17 (app, canvas, fsops, policy, keyboard, input, pathutil, i18n, main)
+src/            codigo C++17 (app, canvas, fsops, policy, keyboard, input, pathutil, i18n,
+                textview, zipops, main)
 tests/          tests.cpp, pty_test.py, install_test.sh, check_version.py,
                 app_zip_test.py e app_installer_real_test.py
-scripts/        build-armhf.sh, package.sh e make_icon.py (gera o icone)
+scripts/        build-armhf.sh, package.sh e make_icon.py (gera o icone 48x48)
 packaging/      instalador clássico, apps.puppy.entry, LEIA-ME (PT) e README.en.txt (EN),
                 app.puppy + icon.png do App Installer e arquivos opcionais do Buildroot
 .github/        workflow de CI e template de pull request com o portão de revisão
@@ -302,8 +309,12 @@ INSTALL-ALTERNATIVE.md
 - Falhas de I/O durante uma cópia comum podem deixar um temporário oculto `.glosfiles-*` na
   pasta de destino. Uma cópia interrompida por queda de energia também pode deixá-lo; ele não
   substitui o arquivo final.
-- Não há lixeira, seleção múltipla, área de transferência persistente, extração de arquivos,
-  edição de conteúdo nem progresso ao apagar pastas.
+- Não há lixeira, seleção múltipla, área de transferência persistente, edição de conteúdo nem
+  progresso ao apagar pastas.
+- O suporte a ZIP cobre entradas stored e Deflate até 4 GB / 65535 entradas; ZIPs com senha,
+  ZIP64, outros métodos de compressão (LZMA, Deflate64 etc.) e links simbólicos dentro do ZIP
+  são recusados. A extração nunca sobrescreve itens existentes e só grava na pasta gravável
+  atual; links simbólicos não são incluídos ao compactar.
 - O leitor de arquivos é somente leitura e limitado a 16 MB e 100.000 linhas visuais. A detecção
   de binário é heurística (bytes NUL ou mais de 10% de caracteres de controle, incluindo C1);
   UTF-16 sem BOM só é reconhecido para texto parecido com ASCII, e a largura de tela conta

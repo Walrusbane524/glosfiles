@@ -18,7 +18,7 @@ still works there and writes CATEGORY=Apps.
 
 Contents of this package:
   glosfiles/glosfiles       ARMv7 hard-float static binary (no extra libs needed)
-  glosfiles/icon.png        192x128 folder icon (light outline, transparent background)
+  glosfiles/icon.png        48x48 folder icon matching goodluckOS system icons (light outline, transparent background)
   SHA256SUMS                hash checked by the installer before copying
   instalar-no-console.sh    installer/updater/uninstaller
   apps.puppy.entry          example menu shortcut for Puppy
@@ -106,6 +106,10 @@ Notes:
 File viewer: press A on a text file (UTF-8, UTF-16 with BOM or ANSI/Windows-1252).
 Up/Down scroll, L1/R1 page and B closes; long lines wrap, binary files are
 refused and the limits are 16 MB and 100,000 visual lines. It is read-only.
+
+ZIP: in the Start menu, "Extract ZIP" extracts the selected .zip into the
+current folder (stored/Deflate, never overwriting) and "Compress to ZIP" creates
+<name>.zip from the selected file or folder (no password/ZIP64/symlink).
 
 Controls:
   D-pad / analog stick ........... moves the selection

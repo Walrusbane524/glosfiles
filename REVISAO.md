@@ -412,3 +412,63 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   host) e `shellcheck` nao esta instalado neste host.
 - **Validacao no R36S fisico:** inalterada; as versoes 1.3.0, 1.3.1 e 1.4.0 continuam aguardando o
   retorno do dono. Esta mudanca e apenas de documentacao/empacotamento de docs.
+
+## Branch feat/zip-unzip - ZIP no app e icone 48x48 (2026-12-30)
+
+- **Contexto:** o dono pediu uma branch testando compactar e extrair ZIP pelo glosfiles e
+  comparou o icone do app com os icones do goodluckOS: mesmo com 192x128 o desenho da pasta
+  ficava grande demais. `docs/making-apps.md` e `puppy.cpp` confirmam que o launcher desenha
+  icones ate 192x128 no tamanho original e que 48x48 e o tamanho dos icones do sistema.
+  As branches antigas `feat/app-installer` e `feat/ui-feedback` ja estavam mergeadas na main e
+  foram removidas (local e remoto).
+- **Entrega ZIP:** novo modulo `src/zipops.hpp`/`src/zipops.cpp`, sem dependencias externas
+  (continua estatico). `createZip` percorre arquivo ou pasta (ate 64 niveis, 65535 entradas,
+  4 GB), recusa symlink/tipo especial, usa Deflate com Huffman fixo + LZ77 para arquivos ate
+  8 MB quando reduz o tamanho e stored caso contrario, grava em temporario oculto e publica com
+  `rename` atomico apos `fsync`. `extractZip` le diretorio central e cabecalho local, aceita
+  stored e Deflate (blocos fixos e dinamicos), confere tamanho e CRC, checa espaco livre antes,
+  extrai para pasta temporaria oculta no destino e so move os itens de topo no fim; em erro ou
+  cancelamento remove o temporario e o que ja tinha movido. Recusa senha, ZIP64, multipartes,
+  outros metodos (LZMA/Deflate64 etc.), caminho absoluto, `..`, `\`, componentes vazios,
+  caracteres de controle, `:`, nomes duplicados (inclusive diferindo so por caixa), conflito
+  arquivo/pasta, symlink e destino ja existente; nunca sobrescreve. `listZip` valida o
+  diretorio central sem extrair. O menu Start ganhou **Extrair ZIP** e **Compactar em ZIP**
+  (PT/EN), com progresso, cancelamento, checagem de montagem do TF-2 e mensagens de erro
+  localizadas; `Makefile` e `scripts/build-armhf.sh` incluem `zipops.cpp`.
+- **Entrega icone:** `scripts/make_icon.py` agora gera PNG RGBA 48x48 com pasta em traco de
+  4 px, cor #D2D2D2 sobre transparente, bbox 39x32 centralizado (comparado com os icones
+  baixados do goodluckOS: apps/app-installer 38x38, guia/hello/poweroff 40x40, fallback 37x32).
+  `packaging/icon.png` foi regenerado; `tests/app_zip_test.py` exige 48x48; README PT/EN,
+  guias dos pacotes, `AGENTS.md` e textos do LEIA-ME/README.en foram atualizados.
+- **Testes:** `tests/tests.cpp` ganhou `zip: criar, listar e extrair`, `zip: validacao e
+  seguranca` e `app: compactar e extrair ZIP` (1984/1984 no total), cobrindo ida e volta de
+  pasta/arquivo, modo executavel, pasta vazia, deflate, stored, cancelamento, troca de montagem,
+  destino existente, symlink, CRC errado, caminhos maliciosos, ZIP64, senha, metodo invalido,
+  duplicados e conflito arquivo/pasta. `tests/pty_test.py` ganhou `run_zip`: usa Python
+  `zipfile` (Deflate) para conferir compatibilidade mutua, extrai um zip Deflate criado pelo
+  Python, cria zip pelo app e confere conflito de extracao.
+- **Verificacao:** `make verify-all`: **1984/1984** unitarios, PTY PT/EN/ZIP, ASan+UBSan,
+  instalador com `sh` e BusyBox passaram; `./scripts/package.sh` e
+  `python3 tests/app_zip_test.py --skip-run dist/glosfiles.zip` passaram com icone 48x48 nos
+  dois pacotes; `make check-version` PASS (1.4.0 em 8 arquivos/10 pontos); `bash -n` dos scripts
+  alterados passou. Tambem foi conferido manualmente que o zip gerado pelo app passa em
+  `python3 zipfile.testzip()` e `unzip -t`. O host nao tem `zig`/compilador ARM nem
+  `qemu-arm-static`: o binario ARM/pacote nao foi recompilado nem executado sob QEMU nesta
+  rodada, e `shellcheck` nao esta instalado.
+- **Revisao independente (Seer):** aprovada sem defeitos bloqueantes nas duas frentes do
+  `AGENTS.md` (seguranca/correcao e instalacao/especificacao). O Seer reproduziu `make test`
+  (1984/1984), `make e2e` (PT/EN/ZIP), `make test-sanitize` e `make check-version` (PASS
+  1.4.0), alem de conferir de forma independente um zip Deflate de 380 KB byte a byte pelo
+  `zipfile` do Python e ida-e-volta de 9 MB stored. Achados apenas informativos: a extracao usa
+  `lstat` + `rename` (padrao single-user do app), `collectPlan` valida o tamanho total do
+  caminho mas nao 255 bytes por componente (a extracao valida e o FAT32 impoe o limite) e
+  pastas extraidas usam 0755 com setuid/setgid mascarado nos arquivos.
+- **Validacao no R36S fisico:** nao testada; desempenho de Deflate em arquivos grandes no
+  Cortex-A7, leitura/escrita em FAT32/SD real e o icone novo no launcher do console precisam de
+  conferencia do dono.
+- **Riscos residuais:** o compressor Deflate proprio usa Huffman fixo e janela LZ77 com cadeia
+  limitada (razao de compressao modesta); arquivos acima de 8 MB sao guardados sem compressao;
+  nao ha ZIP64, senha, criacao de link simbolico, sobrescrita ou selecao multipla; a extracao
+  exige espaco livre para o conteudo declarado (o tamanho e limitado pelo declarado no
+  diretorio central e conferido durante o inflate). A revisao independente foi aprovada; antes
+  da main, recomenda-se validar o icone no launcher real e o desempenho do Deflate no R36S.

@@ -19,6 +19,7 @@ SRC=(
   src/keyboard.cpp
   src/input.cpp
   src/textview.cpp
+  src/zipops.cpp
 )
 
 ZIG_BIN="${ZIG:-}"

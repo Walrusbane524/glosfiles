@@ -32,7 +32,7 @@ Installer and the launcher **Apps** row (`main` since that merge).
    confirmation). The installer checks the whole package (each file's CRC, names, free space),
    extracts it to `HOME/apps/glosfiles` and deletes the zip.
 4. Go back to the launcher: the app appears in the **Apps** row (right below System) as
-   **glosfiles**, with the 192x128 folder icon. Press **A** to open it.
+   **glosfiles**, with the 48x48 folder icon matching the system icons. Press **A** to open it.
 5. To close it: **Start > Exit** menu, or **START + SELECT** (closes any app through `appctl`;
    glosfiles handles `SIGTERM` by restoring the terminal).
 
@@ -56,7 +56,7 @@ VERSION=1.4.0
 TERMINAL=1
 ```
 
-The zip contains 4 files (`app.puppy`, a 192x128 `icon.png`, the static ARM binary and
+The zip contains 4 files (`app.puppy`, a 48x48 `icon.png`, the static ARM binary and
 `LICENSE`). It was
 validated against the same rules as the zip reader in the App Installer's `app-installer.cpp`
 (no zip64, password, links or paths outside the folder; CRC for each file; PNG icon), and the
@@ -85,8 +85,8 @@ in the shortcut's command or `GLOSFILES_SWAP_AB=1`.
 
 ### Start menu
 
-Copy to the other panel, move to the other panel, rename, new folder, delete, show hidden files,
-places, **language / idioma**, help and exit.
+Copy to the other panel, move to the other panel, rename, new folder, delete, **Extract ZIP**,
+**Compress to ZIP**, show hidden files, places, **language / idioma**, help and exit.
 
 ### Language (Portuguese and English)
 
@@ -141,6 +141,10 @@ Press **A** on a file to open the built-in read-only text viewer. It does not ch
 - Copy, move, delete (with confirmation), rename and create folder operations.
 - Built-in read-only text viewer opened with **A** on a readable text file; binary files are
   refused with a clear message.
+- ZIP support in the **Start** menu: **Extract ZIP** extracts a selected `.zip` into the current
+  folder (stored/Deflate, CRC checked, without overwriting), and **Compress to ZIP** creates
+  `<name>.zip` from the selected file or folder (Deflate when it reduces the size, stored
+  otherwise), with progress and cancellation.
 - Shortcuts to Home, ROMs, Saves and RetroArch States, the TF-2 card (when mounted) and the system
   root (read-only).
 - Copy with free-space check, a hidden short-named temporary file, `fsync` and atomic replacement.
@@ -257,10 +261,11 @@ goodluckOS firmware build. The files are in `packaging/rootfs/package/glosfiles/
 ## Layout
 
 ```text
-src/            C++17 code (app, canvas, fsops, policy, keyboard, input, pathutil, i18n, main)
+src/            C++17 code (app, canvas, fsops, policy, keyboard, input, pathutil, i18n,
+                textview, zipops, main)
 tests/          tests.cpp, pty_test.py, install_test.sh, check_version.py,
                 app_zip_test.py and app_installer_real_test.py
-scripts/        build-armhf.sh, package.sh and make_icon.py (generates the icon)
+scripts/        build-armhf.sh, package.sh and make_icon.py (generates the 48x48 icon)
 packaging/      classic installer, apps.puppy.entry, LEIA-ME (PT), README.en.txt (EN),
                 app.puppy + icon.png for the App Installer and optional Buildroot files
 .github/        CI workflow and pull request template with the review gate
@@ -298,8 +303,12 @@ INSTALL-ALTERNATIVE.md
 - I/O failures during a regular copy may leave a hidden `.glosfiles-*` temporary file in the
   destination folder. A copy interrupted by power loss may also leave one; it does not replace the
   final file.
-- There is no trash bin, multi-selection, persistent clipboard, archive extraction, content
-  editor or progress while deleting folders.
+- There is no trash bin, multi-selection, persistent clipboard, content editor or progress
+  while deleting folders.
+- ZIP support covers stored and Deflate entries up to 4 GB / 65535 entries; encrypted ZIPs,
+  ZIP64, other compression methods (LZMA, Deflate64, etc.) and symlinks inside ZIPs are refused.
+  Extracting never overwrites existing items and writes only to the current writable folder;
+  symlinks are not included when creating a ZIP.
 - The file viewer is read-only and limited to 16 MB and 100,000 visual lines. Binary detection
   is heuristic (NUL bytes or more than 10% control characters, including C1); UTF-16 without a
   BOM is recognised for ASCII-like text only, and display width counts UTF-8 characters, not

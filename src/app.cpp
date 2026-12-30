@@ -12,8 +12,18 @@
 #include <unistd.h>
 
 #include "pathutil.hpp"
+#include "zipops.hpp"
 
 namespace {
+
+bool endsWithZip(const std::string& name) {
+    if (name.size() < 4) return false;
+    std::string suf = name.substr(name.size() - 4);
+    for (char& c : suf) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    return suf == ".zip";
+}
 
 uint64_t steadyMs() {
     using namespace std::chrono;
@@ -521,6 +531,8 @@ void App::openStartMenu() {
     menuItems_.push_back({T("Renomear", "Rename"), MenuAct::Rename});
     menuItems_.push_back({T("Nova pasta", "New folder"), MenuAct::NewFolder});
     menuItems_.push_back({T("Apagar", "Delete"), MenuAct::Delete});
+    menuItems_.push_back({T("Extrair ZIP", "Extract ZIP"), MenuAct::ExtractZip});
+    menuItems_.push_back({T("Compactar em ZIP", "Compress to ZIP"), MenuAct::CompressZip});
     menuItems_.push_back(
         {std::string(T("Mostrar ocultos: ", "Show hidden: ")) +
              T(showHidden_ ? "sim" : "nao", showHidden_ ? "yes" : "no"),
@@ -623,6 +635,12 @@ void App::executeMenu(MenuAct act) {
         case MenuAct::Delete:
             initiateDelete();
             break;
+        case MenuAct::ExtractZip:
+            executeZipExtract();
+            break;
+        case MenuAct::CompressZip:
+            executeZipCreate();
+            break;
         case MenuAct::ToggleHidden: {
             showHidden_ = !showHidden_;
             std::string l = selectedName(0);
@@ -684,7 +702,7 @@ void App::showHelp() {
             "  Y  move to other panel",
             "  L / R  page up/down (text cursor while typing)",
             "  Select  places menu",
-            "  Start  actions menu (incl. language)",
+            "  Start  actions menu (incl. language and ZIP)",
             "",
             "Delete and replace ask for confirmation.",
             "FAT/exFAT has no trash: it cannot be undone.",
@@ -701,7 +719,7 @@ void App::showHelp() {
             "  Y  move para o outro painel",
             "  L / R  pagina para cima/baixo (cursor do texto ao digitar)",
             "  Select  menu de locais",
-            "  Start  menu de acoes (inclui idioma)",
+            "  Start  menu de acoes (inclui idioma e ZIP)",
             "",
             "Apagar e substituir pedem confirmacao.",
             "FAT/exFAT nao tem lixeira: nao ha como desfazer.",
@@ -1279,6 +1297,131 @@ void App::executeDelete(const std::string& target) {
         messageIsError_ = false;
     } else {
         showError(T("Apagar", "Delete"), {r.error});
+    }
+}
+
+void App::executeZipExtract() {
+    const char* title = T("Extrair ZIP", "Extract ZIP");
+    if (selectedName(active_).empty()) return;
+    const Panel& p = panels_[active_];
+    const DirEntry& e = p.entries[p.selected];
+    std::string src = selectedPath(active_);
+    std::string dest = p.path;
+    std::string srcName = e.name;
+    if (!e.isRegular || !endsWithZip(srcName)) {
+        showError(title, {T("Selecione um arquivo .zip.", "Select a .zip file.")});
+        return;
+    }
+    {
+        std::string reason;
+        if (!policy_.isWritable(pathutil::join(dest, ".glosfiles-zip-probe"), reason, lang_)) {
+            showError(title, {reason});
+            return;
+        }
+    }
+
+    progress_.active = true;
+    progress_.title = T("Extraindo ZIP", "Extracting ZIP");
+    progress_.current = srcName;
+    progress_.done = 0;
+    progress_.total = 0;
+    lastRepaintMs_ = 0;
+    OpCallbacks cb;
+    cb.progress = [this](uint64_t done, uint64_t total, const std::string& current) {
+        progress_.done = done;
+        progress_.total = total;
+        progress_.current = current;
+        if (repaintHook_) {
+            uint64_t now = steadyMs();
+            bool finished = (total > 0 && done >= total);
+            if (now - lastRepaintMs_ >= 66 || finished) {
+                lastRepaintMs_ = now;
+                repaintHook_();
+            }
+        }
+    };
+    cb.cancelled = [this]() {
+        if (!cancelHook_) return false;
+        return cancelHook_();
+    };
+    FsResult r = extractZip(src, dest, cb, lang_);
+    progress_.active = false;
+
+    if (r.ok) {
+        refreshAfterActive(srcName);
+        message_ = std::string(T("Extraido: ", "Extracted: ")) + srcName;
+        messageIsError_ = false;
+    } else if (r.cancelled) {
+        refreshAfterActive(srcName);
+        message_ = T("Operacao cancelada.", "Operation cancelled.");
+        messageIsError_ = false;
+    } else {
+        refreshAfterActive(srcName);
+        showError(title, {r.error});
+    }
+}
+
+void App::executeZipCreate() {
+    const char* title = T("Compactar em ZIP", "Compress to ZIP");
+    if (selectedName(active_).empty()) return;
+    const Panel& p = panels_[active_];
+    const DirEntry& e = p.entries[p.selected];
+    if (e.isSymlink || (!e.isRegular && !e.isDir)) {
+        showError(title, {T("Selecione um arquivo ou uma pasta.",
+                            "Select a file or a folder.")});
+        return;
+    }
+    std::string src = selectedPath(active_);
+    std::string srcName = e.name;
+    std::string dstName = srcName + ".zip";
+    std::string dst = pathutil::join(p.path, dstName);
+    if (!requireWritable(dst, title)) return;
+    struct stat st;
+    if (lstat(dst.c_str(), &st) == 0) {
+        showError(title, {T("Destino ja existe:", "Destination already exists:"), dstName,
+                          T("Apague ou renomeie o destino antes.",
+                            "Delete or rename the destination first.")});
+        return;
+    }
+
+    progress_.active = true;
+    progress_.title = T("Compactando", "Compressing");
+    progress_.current = srcName;
+    progress_.done = 0;
+    progress_.total = 0;
+    lastRepaintMs_ = 0;
+    OpCallbacks cb;
+    cb.progress = [this](uint64_t done, uint64_t total, const std::string& current) {
+        progress_.done = done;
+        progress_.total = total;
+        progress_.current = current;
+        if (repaintHook_) {
+            uint64_t now = steadyMs();
+            bool finished = (total > 0 && done >= total);
+            if (now - lastRepaintMs_ >= 66 || finished) {
+                lastRepaintMs_ = now;
+                repaintHook_();
+            }
+        }
+    };
+    cb.cancelled = [this]() {
+        if (!cancelHook_) return false;
+        return cancelHook_();
+    };
+    FsResult r = createZip(src, dst, cb, lang_);
+    progress_.active = false;
+
+    if (r.ok) {
+        refreshAfterActive(dstName);
+        message_ = std::string(T("ZIP criado: ", "ZIP created: ")) + dstName;
+        messageIsError_ = false;
+    } else if (r.cancelled) {
+        refreshAfterActive(srcName);
+        message_ = T("Operacao cancelada.", "Operation cancelled.");
+        messageIsError_ = false;
+    } else {
+        refreshAfterActive(srcName);
+        showError(title, {r.error});
     }
 }
 

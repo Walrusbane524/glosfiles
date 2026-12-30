@@ -1,29 +1,30 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 Guilherme de Menezes Furtado
-"""Gera packaging/icon.png: icone de pasta 192x128 no estilo do goodluckOS.
+"""Gera packaging/icon.png: icone de pasta 48x48 no estilo do goodluckOS.
 
-O launcher desenha icones de ate 192x128 no tamanho original; imagens maiores
-sao cortadas para preencher o tile. A arte e branca (#D2D2D2, a mesma cor dos
-icones do sistema) sobre fundo transparente, em traco grosso, como os demais.
+O launcher desenha icones de ate 192x128 no tamanho original; 48x48 e o mesmo
+tamanho dos icones do sistema (apps, instalador, guia etc.). A arte e cinza
+clara (#D2D2D2, a mesma cor dos icones do sistema) sobre fundo transparente,
+com traco de 4 px e margem interna semelhante a dos outros icones.
 """
 import math
 import pathlib
 import struct
 import zlib
 
-W, H = 192, 128
+W, H = 48, 48
 COLOR = (210, 210, 210)
-STROKE = 9.0
+STROKE = 4.0
 
-# Silhueta de pasta com aba, em sentido horario.
+# Silhueta de pasta com aba, em sentido horario, centralizada no canvas 48x48.
 POINTS = [
-    (34.0, 30.0),
-    (78.0, 30.0),
-    (96.0, 48.0),
-    (158.0, 48.0),
-    (158.0, 100.0),
-    (34.0, 100.0),
+    (6.0, 10.0),
+    (17.0, 10.0),
+    (23.0, 16.0),
+    (41.0, 16.0),
+    (41.0, 38.0),
+    (6.0, 38.0),
 ]
 
 

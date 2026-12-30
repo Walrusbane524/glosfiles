@@ -4,6 +4,13 @@ Veja também a versão em inglês: [CHANGELOG.md](CHANGELOG.md).
 
 ## Não lançado
 
+- **Suporte a ZIP (branch):** o menu Start pode extrair um `.zip` selecionado na pasta atual e
+  compactar o arquivo ou pasta selecionada em `<nome>.zip`, com progresso, cancelamento, textos
+  PT/EN, conferência de CRC e limpeza em falha. O módulo interno `zipops` trata stored e Deflate
+  (blocos fixos e dinâmicos) sem bibliotecas externas; recusa caminho absoluto, `..`, barra
+  invertida, nomes duplicados, symlinks, senha, ZIP64 e outros métodos, e nunca sobrescreve itens
+  existentes. O ícone do app agora é 48x48, no mesmo tamanho dos ícones do sistema do goodluckOS,
+  em vez de preencher um canvas 192x128.
 - **Reorganização da documentação:** o changelog saiu de `README.md` e `README.pt-BR.md` para arquivos próprios (`CHANGELOG.md` e `CHANGELOG.pt-BR.md`); os READMEs agora documentam somente a instalação padrão pelo App Installer, e os métodos alternativos com o instalador clássico foram para `INSTALL-ALTERNATIVE.md` e `INSTALL-ALTERNATIVE.pt-BR.md`. Sem mudança no binário do app.
 
 - **1.4.0 (2026-12-27):** o App Installer (`glosfiles.zip`) passa a ser o método padrão de

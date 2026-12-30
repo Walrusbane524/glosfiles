@@ -11,6 +11,7 @@ Os metodos alternativos ficam em `INSTALL-ALTERNATIVE.md` e
 
 - `src/`: C++17 sem ncurses/SDL. `fsops` (copiar/mover/apagar/renomear), `policy`
   (area gravavel), `textview` (deteccao/decodificacao de texto e quebra de linhas),
+  `zipops` (ZIP stored/Deflate: listar, extrair e compactar sem biblioteca externa),
   `app` (telas, acoes, leitor, letreiro e linha de ociosidade), `i18n`
   (`Lang`, `tr(pt,en)`, `parse`), `canvas`/`keyboard`/`input` (terminal e gamepad),
   `main` (flags, idioma salvo e loop).
@@ -22,7 +23,7 @@ Os metodos alternativos ficam em `INSTALL-ALTERNATIVE.md` e
   `package.sh` (pacote padrao do App Installer e pacote classico alternativo em
   `dist/`, fora do Git) e `make_icon.py` (gera `packaging/icon.png`).
 - `packaging/`: instalador classico POSIX, `apps.puppy.entry` (com
-  `CATEGORY=Apps`), `app.puppy` + `icon.png` (pasta 192x128) do App Installer e
+  `CATEGORY=Apps`), `app.puppy` + `icon.png` (pasta 48x48) do App Installer e
   arquivos opcionais do Buildroot.
 - `.github/`: CI e template de PR com o portao de revisao.
 - Documentacao: `README.md`/`README.pt-BR.md` (instalacao somente pelo App Installer),
@@ -54,8 +55,9 @@ Os metodos alternativos ficam em `INSTALL-ALTERNATIVE.md` e
   restaura o terminal. No evdev, o botao fisico A chega como `BTN_B` no goodluckOS.
 - Instalador classico e POSIX `sh` (testado com `sh`, `dash` e BusyBox); o comando
   do App Installer `./glosfiles` roda com a pasta do app como diretorio atual e
-  `TERMINAL=1`. Ele instala `glosfiles/icon.png` (pasta 192x128, traco #D2D2D2
-  sobre transparente); o launcher corta icones maiores que 192x128. O atalho
+  `TERMINAL=1`. Ele instala `glosfiles/icon.png` (pasta 48x48 como os icones do sistema,
+  traco #D2D2D2 sobre transparente); o launcher desenha ate 192x128 no tamanho original e
+  corta icones maiores para preencher o tile. O atalho
   classico grava `CATEGORY=Apps`, o mesmo nome que o launcher da main usa para a
   linha Apps (`kAppsCategory = "Apps"` em `puppy.cpp`), logo abaixo de System.
 - Interface PT/EN no mesmo binario: todo texto visivel passa por `T(pt,en)` em
@@ -70,6 +72,11 @@ Os metodos alternativos ficam em `INSTALL-ALTERNATIVE.md` e
   aceita UTF-8 (BOM opcional), UTF-16 LE/BE (BOM ou ASCII sem BOM) e ANSI/Windows-1252,
   recusa binarios (NUL/controles, inclusive C1), limita a 16 MB e 100.000 linhas visuais,
   quebra linhas na largura, libera a memoria ao fechar e fecha com B; nunca grava no arquivo.
+- ZIP sem dependencia externa: extrai stored e Deflate (blocos fixos e dinamicos), confere CRC
+  e tamanho, recusa caminho absoluto/`..`/`\`/nomes duplicados (inclusive so por caixa),
+  symlink, senha, ZIP64 e outros metodos; nunca sobrescreve e limpa temporarios em erro ou
+  cancelamento. Compactar rejeita symlink/tipo especial, usa Deflate com Huffman fixo quando
+  reduz e stored quando nao, e publica o ZIP por `rename` atomico.
 
 ## Comandos
 
@@ -81,7 +88,7 @@ Os metodos alternativos ficam em `INSTALL-ALTERNATIVE.md` e
 - `make verify-all`: roda os quatro acima e, se houver QEMU e compilador ARM
   (`ZIG=...` ou no PATH), gera o pacote e roda `make check-app-zip`.
 - `make check-app-zip [QEMU=...] [ZIG=...]`: gera `dist/glosfiles.zip` e o valida
-  pelas regras replicadas (inclusive `icon.png` exatamente 192x128), roda o
+  pelas regras replicadas (inclusive `icon.png` exatamente 48x48), roda o
   binario sob QEMU se `qemu-arm-static` estiver no PATH/`QEMU` e compila o leitor
   real do App Installer na main (commit 078c829). Sem QEMU, avisa e valida sem
   executar o binario ARM.

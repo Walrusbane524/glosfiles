@@ -94,6 +94,8 @@ private:
         Rename,
         NewFolder,
         Delete,
+        ExtractZip,
+        CompressZip,
         ToggleHidden,
         Places,
         ToggleLanguage,
@@ -230,6 +232,8 @@ private:
     void executeTransfer(bool move, const std::string& src, const std::string& dst,
                          bool overwrite);
     void executeDelete(const std::string& target);
+    void executeZipExtract();
+    void executeZipCreate();
 
     void drawMain(Canvas& c) const;
     void drawMenu(Canvas& c) const;

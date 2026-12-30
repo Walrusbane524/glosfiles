@@ -28,6 +28,7 @@
 #include "../src/pathutil.hpp"
 #include "../src/policy.hpp"
 #include "../src/textview.hpp"
+#include "../src/zipops.hpp"
 
 namespace fs = std::filesystem;
 
@@ -2405,6 +2406,435 @@ static void testAppFileViewer() {
     CHECK(enApp.messageLines()[0].find("binario") == std::string::npos);
 }
 
+
+static void putLe16(std::string& out, uint16_t v) {
+    out.push_back(static_cast<char>(v & 0xFF));
+    out.push_back(static_cast<char>((v >> 8) & 0xFF));
+}
+
+static void putLe32(std::string& out, uint32_t v) {
+    out.push_back(static_cast<char>(v & 0xFF));
+    out.push_back(static_cast<char>((v >> 8) & 0xFF));
+    out.push_back(static_cast<char>((v >> 16) & 0xFF));
+    out.push_back(static_cast<char>((v >> 24) & 0xFF));
+}
+
+struct RawZipItem {
+    std::string name;
+    std::string data;
+    uint16_t method = 0;
+    uint16_t flags = 0;
+    uint32_t eattr = 0;
+};
+
+static std::string buildRawZip(const std::vector<RawZipItem>& items) {
+    std::string out;
+    std::vector<uint32_t> offsets;
+    for (const auto& it : items) {
+        offsets.push_back(static_cast<uint32_t>(out.size()));
+        putLe32(out, 0x04034b50u);
+        putLe16(out, 20);
+        putLe16(out, it.flags);
+        putLe16(out, it.method);
+        putLe16(out, 0);
+        putLe16(out, (1u << 5) | 1u);
+        putLe32(out, 0);
+        putLe32(out, static_cast<uint32_t>(it.data.size()));
+        putLe32(out, static_cast<uint32_t>(it.data.size()));
+        putLe16(out, static_cast<uint16_t>(it.name.size()));
+        putLe16(out, 0);
+        out += it.name;
+        out += it.data;
+    }
+    uint32_t cdOff = static_cast<uint32_t>(out.size());
+    for (size_t i = 0; i < items.size(); ++i) {
+        const auto& it = items[i];
+        putLe32(out, 0x02014b50u);
+        putLe16(out, (3u << 8) | 20u);
+        putLe16(out, 20);
+        putLe16(out, it.flags);
+        putLe16(out, it.method);
+        putLe16(out, 0);
+        putLe16(out, (1u << 5) | 1u);
+        putLe32(out, 0);
+        putLe32(out, static_cast<uint32_t>(it.data.size()));
+        putLe32(out, static_cast<uint32_t>(it.data.size()));
+        putLe16(out, static_cast<uint16_t>(it.name.size()));
+        putLe16(out, 0);
+        putLe16(out, 0);
+        putLe16(out, 0);
+        putLe16(out, 0);
+        putLe32(out, it.eattr);
+        putLe32(out, offsets[i]);
+        out += it.name;
+    }
+    uint32_t cdSize = static_cast<uint32_t>(out.size()) - cdOff;
+    putLe32(out, 0x06054b50u);
+    putLe16(out, 0);
+    putLe16(out, 0);
+    putLe16(out, static_cast<uint16_t>(items.size()));
+    putLe16(out, static_cast<uint16_t>(items.size()));
+    putLe32(out, cdSize);
+    putLe32(out, cdOff);
+    putLe16(out, 0);
+    return out;
+}
+
+static bool hasHiddenTemp(const std::string& dir) {
+    std::vector<DirEntry> entries;
+    std::string err;
+    if (!listDirectory(dir, entries, err, true)) return false;
+    for (const auto& e : entries) {
+        if (e.name.rfind(".glosfiles-", 0) == 0) return true;
+    }
+    return false;
+}
+
+static void testZipCore() {
+    TempDir t;
+    std::string src = t.path + "/origem";
+    writeFile(src + "/texto.txt", std::string(6000, 'A') + "fim\n");
+    writeFile(src + "/vazio.txt", "");
+    writeFile(src + "/binario.bin",
+              std::string("\x00\x01\x02\x03\xff\xfe\x7f\x10", 8) +
+                  std::string(1000, 'B'));
+    writeFile(src + "/sub/pasta/nota.txt", "nota");
+    fs::create_directories(src + "/pasta_vazia");
+    writeFile(src + "/nota_exec.sh", "#!/bin/sh\necho ok\n", 0755);
+
+    std::string zip = t.path + "/pacote.zip";
+    FsResult r = createZip(src, zip);
+    CHECK(r.ok);
+    CHECK(pathExists(zip));
+    CHECK(!hasHiddenTemp(t.path));
+
+    std::vector<ZipEntry> entries;
+    std::string err;
+    CHECK(listZip(zip, entries, err));
+    CHECK(!entries.empty());
+    bool sawText = false, sawEmptyDir = false, sawExec = false;
+    for (const auto& e : entries) {
+        if (e.name == "origem/texto.txt") {
+            sawText = true;
+            CHECK_EQ(e.method, static_cast<uint16_t>(8));
+            CHECK(e.uncompressedSize == 6004);
+        }
+        if (e.name == "origem/pasta_vazia") {
+            sawEmptyDir = true;
+            CHECK(e.isDir);
+        }
+        if (e.name == "origem/nota_exec.sh") {
+            sawExec = true;
+            CHECK_EQ(e.method, static_cast<uint16_t>(0));
+        }
+        CHECK(!e.isSymlink);
+    }
+    CHECK(sawText);
+    CHECK(sawEmptyDir);
+    CHECK(sawExec);
+
+    std::string dst = t.path + "/destino";
+    fs::create_directories(dst);
+    r = extractZip(zip, dst);
+    CHECK(r.ok);
+    CHECK_EQ(readFile(dst + "/origem/texto.txt"), std::string(6000, 'A') + "fim\n");
+    CHECK_EQ(readFile(dst + "/origem/sub/pasta/nota.txt"), std::string("nota"));
+    CHECK(isDirPath(dst + "/origem/pasta_vazia"));
+    struct stat st;
+    CHECK(lstat((dst + "/origem/nota_exec.sh").c_str(), &st) == 0);
+    CHECK((st.st_mode & 0111) != 0);
+    CHECK(!hasHiddenTemp(dst));
+
+    // Extrair de novo no mesmo destino recusa e nao cria temporario.
+    r = extractZip(zip, dst);
+    CHECK(!r.ok);
+    CHECK(r.error.find("existe") != std::string::npos);
+    CHECK(!hasHiddenTemp(dst));
+
+    // Criar de novo com destino existente recusa.
+    r = createZip(src, zip);
+    CHECK(!r.ok);
+    CHECK(r.error.find("existe") != std::string::npos);
+
+    // Arquivo unico, comprimido/guardado conforme compensa.
+    std::string oneZip = t.path + "/um.zip";
+    r = createZip(src + "/texto.txt", oneZip);
+    CHECK(r.ok);
+    CHECK(listZip(oneZip, entries, err));
+    CHECK_EQ(entries.size(), static_cast<size_t>(1));
+    CHECK_EQ(entries[0].name, std::string("texto.txt"));
+    std::string oneDst = t.path + "/um_dst";
+    fs::create_directories(oneDst);
+    CHECK(extractZip(oneZip, oneDst).ok);
+    CHECK_EQ(readFile(oneDst + "/texto.txt"), std::string(6000, 'A') + "fim\n");
+
+    // Symlink na arvore e recusado antes de criar o zip.
+    std::string linkSrc = t.path + "/com_link";
+    writeFile(linkSrc + "/a.txt", "a");
+    CHECK(symlink("a.txt", (linkSrc + "/link").c_str()) == 0);
+    std::string linkZip = t.path + "/link.zip";
+    r = createZip(linkSrc, linkZip);
+    CHECK(!r.ok);
+    CHECK(r.error.find("Links") != std::string::npos);
+    CHECK(!pathExists(linkZip));
+    CHECK(!hasHiddenTemp(t.path));
+
+    // Destino dentro da origem.
+    r = createZip(src, src + "/dentro.zip");
+    CHECK(!r.ok);
+    CHECK(r.error.find("dentro") != std::string::npos);
+
+    // Cancelamento na criacao: sem zip final nem temporario.
+    {
+        bool cancel = false;
+        OpCallbacks cb;
+        cb.progress = [&](uint64_t, uint64_t, const std::string&) { cancel = true; };
+        cb.cancelled = [&]() { return cancel; };
+        std::string czip = t.path + "/cancelado.zip";
+        r = createZip(src, czip, cb);
+        CHECK(!r.ok);
+        CHECK(r.cancelled);
+        CHECK(!pathExists(czip));
+        CHECK(!hasHiddenTemp(t.path));
+    }
+
+    // Cancelamento na extracao: destino fica limpo.
+    {
+        std::string cdst = t.path + "/cancel_dst";
+        fs::create_directories(cdst);
+        bool cancel = false;
+        OpCallbacks cb;
+        cb.progress = [&](uint64_t done, uint64_t, const std::string&) {
+            if (done >= 100) cancel = true;
+        };
+        cb.cancelled = [&]() { return cancel; };
+        r = extractZip(zip, cdst, cb);
+        CHECK(!r.ok);
+        CHECK(r.cancelled);
+        CHECK(!pathExists(cdst + "/origem"));
+        CHECK(!hasHiddenTemp(cdst));
+    }
+
+    // Troca de montante no meio da extracao aborta e nao deixa lixo.
+    {
+        static bool swapped = false;
+        static std::string mountName = "A";
+        swapped = false;
+        mountName = "A";
+        zipops_test::setMountIdentityHook([](const char*) -> std::string { return mountName; });
+        std::string mdst = t.path + "/mount_dst";
+        fs::create_directories(mdst);
+        OpCallbacks cb;
+        cb.progress = [&](uint64_t done, uint64_t, const std::string&) {
+            if (done >= 100 && !swapped) {
+                swapped = true;
+                mountName = "B";
+            }
+        };
+        r = extractZip(zip, mdst, cb);
+        zipops_test::setMountIdentityHook(nullptr);
+        CHECK(!r.ok);
+        CHECK(r.error.find("TF-2") != std::string::npos);
+        CHECK(!pathExists(mdst + "/origem"));
+    }
+}
+
+static void testZipValidation() {
+    TempDir t;
+    std::string dest = t.path + "/dst";
+    fs::create_directories(dest);
+    std::vector<ZipEntry> entries;
+    std::string err;
+
+    auto writeZip = [&](const std::string& name, const std::vector<RawZipItem>& items) {
+        std::string path = t.path + "/" + name;
+        writeFile(path, buildRawZip(items));
+        return path;
+    };
+    auto failsList = [&](const std::vector<RawZipItem>& items, const char* needle) {
+        std::string p = writeZip("bad.zip", items);
+        std::string e;
+        std::vector<ZipEntry> es;
+        bool ok = listZip(p, es, e);
+        CHECK(!ok);
+        if (ok || std::string(needle).size() == 0) return;
+        CHECK(e.find(needle) != std::string::npos);
+    };
+
+    failsList({{"../fora.txt", "x"}}, "inseguro");
+    failsList({{"/abs.txt", "x"}}, "absoluto");
+    failsList({{"a\\\\b.txt", "x"}}, "barra invertida");
+    failsList({{"C:evil.txt", "x"}}, "invalido");
+    failsList({{"a/../b.txt", "x"}}, "inseguro");
+    failsList({{"a//b.txt", "x"}}, "inseguro");
+    failsList({{"a", "1"}, {"A", "2"}}, "duplicado");
+    failsList({{"a", "1"}, {"a/b", "2"}}, "mesmo caminho");
+    failsList({{"a/b", "1"}, {"a", "2"}}, "mesmo caminho");
+    failsList({{std::string(260, 'x') + ".txt", "1"}}, "longo");
+    failsList({{"senha.txt", "1", 0, 1}}, "senha");
+    failsList({{"metodo.bin", "1", 12, 0}}, "Metodo");
+    RawZipItem dirData;
+    dirData.name = "pasta/";
+    dirData.data = "x";
+    failsList({dirData}, "pasta com conteudo");
+
+    // Link simbolico no atributo externo: listZip aceita, extractZip recusa.
+    RawZipItem link;
+    link.name = "atajo";
+    link.data = "destino";
+    link.eattr = (0120777u << 16);
+    std::string linkZip = writeZip("link.zip", {link});
+    CHECK(listZip(linkZip, entries, err));
+    CHECK(!entries.empty() && entries[0].isSymlink);
+    FsResult lr = extractZip(linkZip, dest);
+    CHECK(!lr.ok);
+    CHECK(lr.error.find("link") != std::string::npos);
+    CHECK(!pathExists(dest + "/atajo"));
+    CHECK(!hasHiddenTemp(dest));
+
+    // CRC errado: extrai para staging, falha e limpa.
+    std::string srcFile = t.path + "/crc.txt";
+    writeFile(srcFile, "conteudo para crc");
+    std::string good = t.path + "/good.zip";
+    CHECK(createZip(srcFile, good).ok);
+    std::string bytes = readFile(good);
+    CHECK(bytes.size() > 40);
+    uint16_t nlen = static_cast<uint16_t>(static_cast<unsigned char>(bytes[26])) |
+                    (static_cast<uint16_t>(static_cast<unsigned char>(bytes[27])) << 8);
+    uint16_t elen = static_cast<uint16_t>(static_cast<unsigned char>(bytes[28])) |
+                    (static_cast<uint16_t>(static_cast<unsigned char>(bytes[29])) << 8);
+    size_t dataOff = 30u + nlen + elen;
+    CHECK(dataOff < bytes.size());
+    bytes[dataOff] = static_cast<char>(bytes[dataOff] ^ 0x55);
+    std::string badCrc = t.path + "/badcrc.zip";
+    writeFile(badCrc, bytes);
+    std::string crcDst = t.path + "/crc_dst";
+    fs::create_directories(crcDst);
+    FsResult cr = extractZip(badCrc, crcDst);
+    CHECK(!cr.ok);
+    CHECK(cr.error.find("CRC") != std::string::npos);
+    CHECK(!pathExists(crcDst + "/crc.txt"));
+    CHECK(!hasHiddenTemp(crcDst));
+
+    // Conflito com destino existente: nao toca no arquivo existente.
+    std::string conflictZip = t.path + "/conflict.zip";
+    CHECK(createZip(srcFile, conflictZip).ok);
+    std::string cDest = t.path + "/conflict_dst";
+    writeFile(cDest + "/crc.txt", "original");
+    FsResult cr2 = extractZip(conflictZip, cDest);
+    CHECK(!cr2.ok);
+    CHECK_EQ(readFile(cDest + "/crc.txt"), std::string("original"));
+    CHECK(!hasHiddenTemp(cDest));
+
+    // ZIP64 recusado.
+    std::string z64 = t.path + "/z64.zip";
+    // EOCD valido com count=0xFFFF
+    std::string z = buildRawZip({{"a.txt", "a"}});
+    size_t eo = z.rfind("PK\x05\x06");
+    CHECK(eo != std::string::npos);
+    for (size_t k = 8; k <= 11; ++k) z[eo + k] = static_cast<char>(0xFF);
+    writeFile(z64, z);
+    CHECK(!listZip(z64, entries, err));
+    CHECK(err.find("ZIP64") != std::string::npos);
+
+    // Zip truncado/inexistente.
+    std::string trunc = t.path + "/trunc.zip";
+    writeFile(trunc, "PK\x03\x04");
+    CHECK(!listZip(trunc, entries, err));
+    CHECK(!listZip(t.path + "/nao.zip", entries, err));
+}
+
+static void testAppZip() {
+    TempDir t;
+    std::string home = t.path + "/home";
+    std::string other = t.path + "/other";
+    writeFile(home + "/docs/arquivo.txt", "documento");
+    writeFile(home + "/docs/sub/nota.txt", "nota");
+    writeFile(other + "/keep.txt", "k");
+    writeFile(home + "/texto.txt", "oi");
+    std::string staging = t.path + "/staging";
+    writeFile(staging + "/extraido/novo.txt", "conteudo extraido");
+    std::string pack = home + "/pacote.zip";
+    CHECK(createZip(staging + "/extraido", pack).ok);
+    App app(baseCfg(home, other, {home, other}));
+    app.setTerminalSize(80, 30);
+    int paints = 0;
+    bool sawProgress = false;
+    app.setHooks([&]() {
+        ++paints;
+        if (app.progressActive()) sawProgress = true;
+    }, []() { return false; });
+
+    // Compactar pasta docs -> docs.zip selecionado.
+    CHECK(app.selectByName(0, "docs"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Compactar em ZIP"));
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK(pathExists(home + "/docs.zip"));
+    CHECK_EQ(app.selectedName(0), std::string("docs.zip"));
+    CHECK(app.message().find("ZIP criado") != std::string::npos);
+    CHECK(sawProgress);
+    CHECK(paints >= 1);
+    std::vector<ZipEntry> es;
+    std::string err;
+    CHECK(listZip(home + "/docs.zip", es, err));
+    CHECK(es.size() >= 3);
+
+    // Compactar de novo recusa porque docs.zip ja existe.
+    CHECK(app.selectByName(0, "docs"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Compactar em ZIP"));
+    CHECK_EQ(app.mode(), App::Mode::Message);
+    CHECK_EQ(app.messageTitle(), std::string("Compactar em ZIP"));
+    CHECK(app.messageLines()[0].find("existe") != std::string::npos);
+    app.handle(Action::Ok);
+
+    // Extrair na Home cria extraido/ (topo do zip preparado antes do app).
+    CHECK(app.selectByName(0, "pacote.zip"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Extrair ZIP"));
+    CHECK_EQ(app.mode(), App::Mode::Main);
+    CHECK_EQ(readFile(home + "/extraido/novo.txt"), std::string("conteudo extraido"));
+    CHECK(app.message().find("Extraido") != std::string::npos);
+
+    // Extrair de novo: conflito de destino vira erro.
+    CHECK(app.selectByName(0, "pacote.zip"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Extrair ZIP"));
+    CHECK_EQ(app.mode(), App::Mode::Message);
+    CHECK_EQ(app.messageTitle(), std::string("Extrair ZIP"));
+    CHECK(app.messageLines()[0].find("existe") != std::string::npos);
+    app.handle(Action::Ok);
+
+    // Extrair em arquivo que nao e .zip recusa.
+    CHECK(app.selectByName(0, "texto.txt"));
+    app.handle(Action::Menu);
+    CHECK(appChooseMenu(app, "Extrair ZIP"));
+    CHECK_EQ(app.mode(), App::Mode::Message);
+    CHECK(app.messageLines()[0].find(".zip") != std::string::npos);
+    app.handle(Action::Ok);
+
+    // Ingles: rotulos do menu e mensagem de criacao.
+    AppConfig en = baseCfg(home, other, {home, other});
+    en.lang = Lang::En;
+    App enApp(en);
+    enApp.setTerminalSize(80, 30);
+    CHECK(enApp.selectByName(0, "docs"));
+    enApp.handle(Action::Menu);
+    CHECK(appChooseMenu(enApp, "Compress to ZIP"));
+    // docs.zip ja existia da execucao anterior: deve dar erro em ingles.
+    CHECK_EQ(enApp.mode(), App::Mode::Message);
+    CHECK_EQ(enApp.messageTitle(), std::string("Compress to ZIP"));
+    CHECK(enApp.messageLines()[0].find("exists") != std::string::npos);
+    enApp.handle(Action::Ok);
+    CHECK(enApp.selectByName(0, "docs.zip"));
+    enApp.handle(Action::Menu);
+    CHECK(appChooseMenu(enApp, "Extract ZIP"));
+    CHECK_EQ(enApp.mode(), App::Mode::Message);  // docs/ ja existe
+    CHECK_EQ(enApp.messageTitle(), std::string("Extract ZIP"));
+    enApp.handle(Action::Ok);
+}
+
 int main() {
     runTest("pathutil", testPathutil);
     runTest("canvas", testCanvas);
@@ -2430,6 +2860,9 @@ int main() {
     runTest("app: cursor do teclado com L1/R1 e piscar", testAppKeyboardCaretAndBlink);
     runTest("texto: deteccao, decodificacao e quebra de linhas", testTextViewDecoding);
     runTest("app: leitor de arquivos de texto", testAppFileViewer);
+    runTest("zip: criar, listar e extrair", testZipCore);
+    runTest("zip: validacao e seguranca", testZipValidation);
+    runTest("app: compactar e extrair ZIP", testAppZip);
     std::cout << "\n" << (g_checks - g_failures) << "/" << g_checks << " verificacoes passaram\n";
     if (g_failures) {
         std::cout << g_failures << " falharam\n";
