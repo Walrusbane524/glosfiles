@@ -2,7 +2,10 @@
 
 Explorador de arquivos em modo texto para o R36S com goodluckOS. Guia curto para
 quem for mexer no codigo; o passo a passo do usuario esta no `README.md` (ingles)
-e no `README.pt-BR.md` (portugues).
+e no `README.pt-BR.md` (portugues), somente com a instalacao pelo App Installer.
+Os metodos alternativos ficam em `INSTALL-ALTERNATIVE.md` e
+`INSTALL-ALTERNATIVE.pt-BR.md`; o changelog fica em `CHANGELOG.md` e
+`CHANGELOG.pt-BR.md`.
 
 ## Mapa
 
@@ -22,6 +25,9 @@ e no `README.pt-BR.md` (portugues).
   `CATEGORY=Apps`), `app.puppy` + `icon.png` (pasta 192x128) do App Installer e
   arquivos opcionais do Buildroot.
 - `.github/`: CI e template de PR com o portao de revisao.
+- Documentacao: `README.md`/`README.pt-BR.md` (instalacao somente pelo App Installer),
+  `INSTALL-ALTERNATIVE.md`/`INSTALL-ALTERNATIVE.pt-BR.md` (instalador classico e metodos
+  alternativos), `CHANGELOG.md`/`CHANGELOG.pt-BR.md` (changelog) e `REVISAO.md`.
 - `LICENSE`: GNU GPL versao 2 apenas (`GPL-2.0-only`), incluida nos dois pacotes.
 
 ## Invariantes
@@ -31,8 +37,10 @@ e no `README.pt-BR.md` (portugues).
   do launcher: a main do goodluckOS ja traz a linha `Apps` e o App Installer.
 - Metodo padrao de instalacao no goodluckOS atual: App Installer (`glosfiles.zip`, copiado
   para `HOME/apps`); o instalador classico (`glosfiles-r36s.zip`) e alternativa para builds
-  sem o App Installer. Manter isso explicito no README PT/EN, nos guias dos pacotes e na
-  release.
+  sem o App Installer. Manter isso explicito na release e nos guias dos pacotes. O
+  `README.md` e o `README.pt-BR.md` citam somente o metodo pelo App Installer; os metodos
+  alternativos ficam em `INSTALL-ALTERNATIVE.md`/`INSTALL-ALTERNATIVE.pt-BR.md`, e o
+  changelog em `CHANGELOG.md`/`CHANGELOG.pt-BR.md`.
 - Binario armhf estatico, hard-float, Cortex-A7, sem bibliotecas novas no console.
 - Escrita permitida so em `/home/player` e `/media/external` montado; nunca derivar
   a area gravavel de `$HOME` (desenvolvimento usa `--allow-write` explicito).
@@ -104,8 +112,9 @@ diff.
 
 ## Riscos aceitos e pendencias
 
-Leia antes de fechar mudancas: `REVISAO.md` (tabela de achados, riscos residuais)
-e `README.md` / `README.pt-BR.md` (secao de limitacoes e o que falta verificar no aparelho real).
+Leia antes de fechar mudancas: `REVISAO.md` (tabela de achados, riscos residuais),
+`README.md`/`README.pt-BR.md` e `INSTALL-ALTERNATIVE.md`/`INSTALL-ALTERNATIVE.pt-BR.md`
+(secao de limitacoes e o que falta verificar no aparelho real).
 Pontos que continuam sem prova: R36S fisico (gamepad, `tty1`, SD, TF-2), FAT32 real,
 tela do App Installer/launcher da main, build completo via Buildroot. Nao declare
 esses itens como verificados.
@@ -128,7 +137,8 @@ Antes de fechar a entrega ou abrir PR:
    corrida na troca/remocao do TF-2, vazamento de recurso, UB e sanitizacao de
    sequencias de controle no terminal.
 3. **Revisao independente, frente 2 - instalacao e especificacao:** confira cada
-   afirmacao de `README.md`/`REVISAO.md` contra o codigo e os testes; valide o
+   afirmacao de `README.md`, `README.pt-BR.md`, `INSTALL-ALTERNATIVE*.md`, `CHANGELOG*.md`
+   e `REVISAO.md` contra o codigo e os testes; valide o
    instalador com `sh`/`dash`/BusyBox (idempotencia, hash, desinstalacao, CRLF/BOM,
    menu ausente, `--sd`), o zip do App Installer (zip64/senha/link/traversal/CRC/
    icone/espaco) e a versao nos 8 arquivos com `make check-version`.
@@ -148,7 +158,8 @@ Antes de fechar a entrega ou abrir PR:
 `packaging/README.en.txt`, `README.md` e `README.pt-BR.md` (versao atual e exemplo de
 `app.puppy`) e `REVISAO.md` (titulo).
 
-Checklist de release: atualizar os 8 arquivos documentados, rodar `make verify-all` (e
+Checklist de release: atualizar os 8 arquivos documentados e registrar a versao em
+`CHANGELOG.md`/`CHANGELOG.pt-BR.md`, rodar `make verify-all` (e
 `make check-app-zip QEMU=... ZIG=...`), criar commit e tag `vX.Y.Z`, enviar ao
 GitHub e anexar na release `dist/glosfiles.zip`, `glosfiles.zip.sha256`,
 `glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` e `dist/glosfiles-armhf`. Na

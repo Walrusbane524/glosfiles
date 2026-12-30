@@ -32,6 +32,10 @@ cp packaging/LEIA-ME.txt "$STAGE/LEIA-ME.txt"
 cp packaging/README.en.txt "$STAGE/README.en.txt"
 cp README.pt-BR.md "$STAGE/LEIA-ME-COMPLETO.md"
 cp README.md "$STAGE/README.md"
+cp CHANGELOG.pt-BR.md "$STAGE/CHANGELOG.pt-BR.md"
+cp CHANGELOG.md "$STAGE/CHANGELOG.md"
+cp INSTALL-ALTERNATIVE.pt-BR.md "$STAGE/INSTALL-ALTERNATIVE.pt-BR.md"
+cp INSTALL-ALTERNATIVE.md "$STAGE/INSTALL-ALTERNATIVE.md"
 cp REVISAO.md "$STAGE/REVISAO.md"
 # Hash conferido pelo instalador antes de copiar o binario.
 ( cd "$STAGE" && sha256sum glosfiles/glosfiles > SHA256SUMS )
@@ -55,7 +59,9 @@ rm -f "$APP_ZIP" "$APP_ZIP.sha256"
 ( cd dist && sha256sum "$(basename "$APP_ZIP")" > "$(basename "$APP_ZIP").sha256" )
 
 # Codigo-fonte junto, para auditoria/recompilacao.
-cp README.md README.pt-BR.md REVISAO.md AGENTS.md LICENSE Makefile "$STAGE/fonte/"
+cp README.md README.pt-BR.md CHANGELOG.md CHANGELOG.pt-BR.md \
+   INSTALL-ALTERNATIVE.md INSTALL-ALTERNATIVE.pt-BR.md \
+   REVISAO.md AGENTS.md LICENSE Makefile "$STAGE/fonte/"
 chmod 644 "$STAGE/fonte/LICENSE"
 cp -r src tests scripts "$STAGE/fonte/"
 cp packaging/app.puppy packaging/icon.png \

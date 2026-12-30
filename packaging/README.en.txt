@@ -27,6 +27,10 @@ Contents of this package:
   LICENSE                   GNU General Public License version 2 (GPL-2.0-only)
   LEIA-ME-COMPLETO.md       full documentation in Portuguese
   README.md                 full documentation in English
+  INSTALL-ALTERNATIVE.pt-BR.md  alternative installation methods (Portuguese)
+  INSTALL-ALTERNATIVE.md    alternative installation methods (English)
+  CHANGELOG.pt-BR.md        full changelog (Portuguese)
+  CHANGELOG.md              full changelog (English)
   REVISAO.md                review notes and known risks (Portuguese)
   fonte/                    source code, tests and optional Buildroot files
 

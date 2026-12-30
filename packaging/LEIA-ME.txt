@@ -25,6 +25,10 @@ Conteudo deste pacote:
   LEIA-ME-COMPLETO.md       documentacao completa em portugues (controles, build, limites)
   README.en.txt             guia rapido em ingles
   README.md                 documentacao completa em ingles
+  INSTALL-ALTERNATIVE.pt-BR.md  metodos alternativos de instalacao (portugues)
+  INSTALL-ALTERNATIVE.md    metodos alternativos de instalacao (ingles)
+  CHANGELOG.pt-BR.md        changelog completo (portugues)
+  CHANGELOG.md              changelog completo (ingles)
   LICENSE                   GNU General Public License versao 2 (GPL-2.0-only)
   REVISAO.md                achados da revisao e riscos conhecidos (portugues)
   fonte/                    codigo-fonte, testes e arquivos opcionais do Buildroot

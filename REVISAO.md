@@ -381,3 +381,34 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   linha `Apps` nao foram executados neste ambiente; so o leitor C++ real do instalador, o pacote e
   o binario ARM sob QEMU. Em builds antigos sem o App Installer, o instalador classico continua
   sendo o caminho necessario; nao manter as duas instalacoes ao mesmo tempo.
+
+## Documentacao pos-1.4.0 - changelog e instalacao alternativa separados (2026-12-30)
+
+- **Contexto:** o dono pediu que o changelog saisse dos READMEs para um `.md` proprio e que
+  `README.md`/`README.pt-BR.md` citassem somente a instalacao pelo App Installer, com os metodos
+  alternativos em `.md` proprio.
+- **Entrega:** criados `CHANGELOG.md`, `CHANGELOG.pt-BR.md`, `INSTALL-ALTERNATIVE.md` e
+  `INSTALL-ALTERNATIVE.pt-BR.md` com o conteudo que estava nos READMEs (incluindo as opcoes A/B/C
+  do instalador classico, SSH, atualizacao/desinstalacao, ordem dos grupos no launcher e a nota
+  de desinstalar o classico antes de migrar para o App Installer). `README.md` e
+  `README.pt-BR.md` ficaram somente com o fluxo do App Installer, controles, build/testes,
+  licenca, release e limitacoes, com links para os novos documentos. `AGENTS.md`, template de PR,
+  docstring de `tests/check_version.py`, `packaging/LEIA-ME.txt`, `packaging/README.en.txt` e
+  `scripts/package.sh` atualizados para incluir/referenciar os novos arquivos (o pacote classico
+  passa a levar `CHANGELOG*.md` e `INSTALL-ALTERNATIVE*.md` na raiz e em `fonte/`; o zip do App
+  Installer continua com os mesmos 4 arquivos). Versao permanece 1.4.0; sem mudanca no binario do
+  app.
+- **Revisao independente (Seer):** aprovada nas duas frentes, sem bloqueios. Achado unico de
+  gravidade Baixa e opcional: a nota de migracao ("desinstale o classico antes de migrar para o
+  App Installer") tinha sido removida do README sem ser realocada; corrigido em
+  `INSTALL-ALTERNATIVE.md` e `INSTALL-ALTERNATIVE.pt-BR.md`. Conferidos links markdown, conteudo
+  dos novos arquivos, `package.sh` (so adiciona `cp`s) e o zip do App Installer com 4 arquivos.
+- **Verificacao:** `make verify-all` com **1840/1840** verificacoes unitarias, PTY PT/EN,
+  ASan+UBSan e instalador com `sh`; `make test-busybox` passou explicitamente; `./scripts/package.sh`
+  gerou os dois pacotes usando o `dist/glosfiles-armhf` existente; `python3 tests/app_zip_test.py
+  --skip-run dist/glosfiles.zip` passou (inclusive checagem do pacote classico irmao);
+  `make check-version` PASS (1.4.0 em 8 arquivos/10 pontos); `bash -n scripts/package.sh` OK.
+  O pacote ARM nao foi executado sob QEMU (sem `qemu-arm-static`, Zig ou compilador ARM neste
+  host) e `shellcheck` nao esta instalado neste host.
+- **Validacao no R36S fisico:** inalterada; as versoes 1.3.0, 1.3.1 e 1.4.0 continuam aguardando o
+  retorno do dono. Esta mudanca e apenas de documentacao/empacotamento de docs.

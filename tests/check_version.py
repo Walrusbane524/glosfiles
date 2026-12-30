@@ -4,7 +4,8 @@
 """Confere se a versao do glosfiles esta igual em todos os lugares documentados.
 
 Locais verificados (veja AGENTS.md, README.md secao "Publishing a release" e
-README.pt-BR.md secao "Publicar uma versao"):
+README.pt-BR.md secao "Publicar uma versao"; o historico fica em CHANGELOG.md e
+CHANGELOG.pt-BR.md, fora desta checagem):
   - src/main.cpp
   - packaging/app.puppy
   - packaging/rootfs/package/glosfiles/glosfiles.mk
