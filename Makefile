@@ -88,7 +88,8 @@ check-app-zip: package
 
 clean:
 	rm -rf build dist/glosfiles-armhf dist/glosfiles-r36s dist/glosfiles-r36s.zip \
-	       dist/glosfiles-r36s.zip.sha256 dist/glosfiles.zip dist/glosfiles.zip.sha256
+	       dist/glosfiles-r36s.zip.sha256 dist/glosfiles.zip dist/glosfiles.zip.sha256 \
+	       dist/update.zip dist/update.zip.sha256
 
 .PHONY: all test e2e test-install test-busybox test-sanitize check-version check \
         verify-all run armhf package check-app-zip clean

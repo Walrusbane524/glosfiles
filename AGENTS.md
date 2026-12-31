@@ -37,7 +37,8 @@ Os metodos alternativos ficam em `INSTALL-ALTERNATIVE.md` e
   Buildroot, avisos SPDX/copyright nos fontes/scripts/testes/pacotes. Nao ha mais patch
   do launcher: a main do goodluckOS ja traz a linha `Apps` e o App Installer.
 - Metodo padrao de instalacao no goodluckOS atual: App Installer (`glosfiles.zip`, copiado
-  para `HOME/apps`); o instalador classico (`glosfiles-r36s.zip`) e alternativa para builds
+  para `HOME/apps`); `update.zip` tem o mesmo layout e atualiza uma instalacao existente
+  preservando `data/`; o instalador classico (`glosfiles-r36s.zip`) e alternativa para builds
   sem o App Installer. Manter isso explicito na release e nos guias dos pacotes. O
   `README.md` e o `README.pt-BR.md` citam somente o metodo pelo App Installer; os metodos
   alternativos ficam em `INSTALL-ALTERNATIVE.md`/`INSTALL-ALTERNATIVE.pt-BR.md`, e o
@@ -87,8 +88,9 @@ Os metodos alternativos ficam em `INSTALL-ALTERNATIVE.md` e
 - `make test-busybox`: instalador com `sh` e utilitarios BusyBox (precisa `busybox`).
 - `make verify-all`: roda os quatro acima e, se houver QEMU e compilador ARM
   (`ZIG=...` ou no PATH), gera o pacote e roda `make check-app-zip`.
-- `make check-app-zip [QEMU=...] [ZIG=...]`: gera `dist/glosfiles.zip` e o valida
-  pelas regras replicadas (inclusive `icon.png` exatamente 48x48), roda o
+- `make check-app-zip [QEMU=...] [ZIG=...]`: gera `dist/glosfiles.zip`, `dist/update.zip`
+  e `dist/glosfiles-r36s.zip` e os valida pelas regras replicadas (inclusive
+  `icon.png` exatamente 48x48), roda o
   binario sob QEMU se `qemu-arm-static` estiver no PATH/`QEMU` e compila o leitor
   real do App Installer na main (commit 078c829). Sem QEMU, avisa e valida sem
   executar o binario ARM.
@@ -168,9 +170,10 @@ Antes de fechar a entrega ou abrir PR:
 Checklist de release: atualizar os 8 arquivos documentados e registrar a versao em
 `CHANGELOG.md`/`CHANGELOG.pt-BR.md`, rodar `make verify-all` (e
 `make check-app-zip QEMU=... ZIG=...`), criar commit e tag `vX.Y.Z`, enviar ao
-GitHub e anexar na release `dist/glosfiles.zip`, `glosfiles.zip.sha256`,
-`glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` e `dist/glosfiles-armhf`. Na
-release, deixe claro que `glosfiles.zip` (App Installer) e o metodo padrao e
-`glosfiles-r36s.zip` (instalador classico) e o alternativo. Sempre atualize a
+GitHub e anexar na release `dist/glosfiles.zip`, `glosfiles.zip.sha256`, `update.zip`,
+`update.zip.sha256`, `glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` e
+`dist/glosfiles-armhf`. Na release, deixe claro que `glosfiles.zip` (App Installer)
+e o metodo padrao, `update.zip` atualiza preservando `data/` e `glosfiles-r36s.zip`
+(instalador classico) e o alternativo. Sempre atualize a
 release junto com a `main`; anote em `REVISAO.md` o que foi verificado, o que
 ficou pendente e o retorno da validacao do dono no R36S fisico.

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 Guilherme de Menezes Furtado
-# Monta os pacotes: glosfiles.zip (padrao, App Installer) e glosfiles-r36s.zip
+# Monta os pacotes: glosfiles.zip (padrao, App Installer), update.zip (mesmo
+# pacote de atualizacao in-place, preservando data/) e glosfiles-r36s.zip
 # (alternativo, instalador classico) para copiar ao PC/cartao SD.
 # Uso: ./scripts/package.sh [caminho-do-binario-armhf]
 set -euo pipefail
@@ -44,6 +45,7 @@ cp REVISAO.md "$STAGE/REVISAO.md"
 # 2026-12-27): zip de uma pasta com app.puppy + icone + binario + LICENSE,
 # copiado para HOME/apps.
 APP_ZIP="dist/glosfiles.zip"
+UPDATE_ZIP="dist/update.zip"
 APP_TMP="$(mktemp -d "${TMPDIR:-/tmp}/glosfiles-app-XXXXXX")"
 trap 'rm -rf "$APP_TMP"' EXIT
 mkdir -p "$APP_TMP/glosfiles"
@@ -54,9 +56,13 @@ cp packaging/app.puppy "$APP_TMP/glosfiles/app.puppy"
 cp packaging/icon.png "$APP_TMP/glosfiles/icon.png"
 cp LICENSE "$APP_TMP/glosfiles/LICENSE"
 chmod 644 "$APP_TMP/glosfiles/app.puppy" "$APP_TMP/glosfiles/icon.png" "$APP_TMP/glosfiles/LICENSE"
-rm -f "$APP_ZIP" "$APP_ZIP.sha256"
+rm -f "$APP_ZIP" "$APP_ZIP.sha256" "$UPDATE_ZIP" "$UPDATE_ZIP.sha256"
 ( cd "$APP_TMP" && zip -qr -X "$ROOT/$APP_ZIP" glosfiles )
 ( cd dist && sha256sum "$(basename "$APP_ZIP")" > "$(basename "$APP_ZIP").sha256" )
+# update.zip usa o mesmo layout do App Installer: instalado por cima da pasta
+# glosfiles existente ele atualiza sem reinstalar tudo e preserva data/.
+cp "$APP_ZIP" "$UPDATE_ZIP"
+( cd dist && sha256sum "$(basename "$UPDATE_ZIP")" > "$(basename "$UPDATE_ZIP").sha256" )
 
 # Codigo-fonte junto, para auditoria/recompilacao.
 cp README.md README.pt-BR.md CHANGELOG.md CHANGELOG.pt-BR.md \
@@ -94,4 +100,5 @@ echo "Pacote alternativo (instalador classico): $ZIP"
 unzip -l "$ZIP" | tail -n 8
 echo "Pacote padrao (App Installer): $APP_ZIP"
 unzip -l "$APP_ZIP"
-sha256sum "$ZIP" "$APP_ZIP" "$BIN"
+echo "Pacote de atualizacao (App Installer, preserva data/): $UPDATE_ZIP"
+sha256sum "$ZIP" "$APP_ZIP" "$UPDATE_ZIP" "$BIN"

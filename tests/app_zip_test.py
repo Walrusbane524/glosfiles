@@ -341,6 +341,16 @@ def check_classic_sibling(zip_path):
     print("ok    pacote classico: LICENSE na raiz, em fonte/ e no Buildroot; fonte/ completa")
 
 
+def check_update_sibling(zip_path):
+    """Confere update.zip ao lado: mesmo pacote aceito como atualizacao pelo App Installer."""
+    upd = os.path.join(os.path.dirname(os.path.abspath(zip_path)), "update.zip")
+    if not os.path.isfile(upd):
+        return
+    need(open(upd, "rb").read() == open(zip_path, "rb").read(),
+         "update.zip difere do pacote valido do App Installer")
+    print("ok    update.zip: mesmo layout do App Installer (atualiza preservando data/)")
+
+
 def run_pty_tests(zf, prefix, qemu):
     from pty_test import Session
 
@@ -431,7 +441,7 @@ def run_pty_tests(zf, prefix, qemu):
         s.wait_for("Selecionado:", label="detalhes antes de trocar idioma")
         s.send(b"m")
         s.wait_for("Menu", label="menu antes de trocar idioma")
-        for _ in range(7):
+        for _ in range(9):
             s.send(b"\x1b[B", pause=0.08)
         s.send(b"\r")
         s.wait_for("R36S File Explorer", label="ingles em ARM pelo menu")
@@ -493,6 +503,7 @@ def main():
         need(os.path.isfile(zip_path), "arquivo nao encontrado: %s" % zip_path)
         zf, prefix = validate(zip_path)
         check_classic_sibling(zip_path)
+        check_update_sibling(zip_path)
         if skip_run:
             print("SKIP execucao (--skip-run)")
         elif not qemu:

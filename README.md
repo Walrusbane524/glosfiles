@@ -36,11 +36,14 @@ Installer and the launcher **Apps** row (`main` since that merge).
 5. To close it: **Start > Exit** menu, or **START + SELECT** (closes any app through `appctl`;
    glosfiles handles `SIGTERM` by restoring the terminal).
 
-To update: copy the new zip to `HOME/apps` and install it again; the installer replaces the app
-folder and preserves an existing `data/` folder, where glosfiles stores the chosen language
-(`data/language`). Uninstalling removes the entire app folder. To uninstall: in the App Installer,
-on the installed apps tab, choose **glosfiles**. For goodluckOS builds without the App Installer,
-see [INSTALL-ALTERNATIVE.md](INSTALL-ALTERNATIVE.md).
+To update without uninstalling or reinstalling everything, use `update.zip` (or `glosfiles.zip`):
+copy it to `HOME/apps` and select it in the App Installer; the installer replaces the app files
+and preserves the existing `data/` folder, where glosfiles stores the chosen language
+(`data/language`). `update.zip` has the same App Installer layout and can also be extracted over
+an existing `glosfiles/` folder for an in-place file update that leaves `data/` untouched.
+Uninstalling removes the entire app folder. To uninstall: in the App Installer, on the installed
+apps tab, choose **glosfiles**. For goodluckOS builds without the App Installer, see
+[INSTALL-ALTERNATIVE.md](INSTALL-ALTERNATIVE.md).
 
 What the launcher does with this package: `COMMAND=./glosfiles` runs with the
 `/home/player/apps/glosfiles` folder as the working directory, through `appctl`, and `TERMINAL=1`
@@ -197,6 +200,8 @@ Git):
 - `glosfiles-armhf`: ELF32 ARM, EABI5, hard-float, static, stripped.
 - `glosfiles.zip` and `.sha256`: **default package**, for the App Installer (goodluckOS main,
   PR #103), with `app.puppy`, `icon.png`, the binary and `LICENSE`, to copy into `HOME/apps`.
+- `update.zip` and `.sha256`: update package in the same App Installer layout (preserves
+  `data/` and supports extracting over an existing `glosfiles/` folder).
 - `glosfiles-r36s.zip` and `.sha256`: alternative classic installer package, for builds without
   the App Installer or script installation on the console.
 - `glosfiles-r36s/SHA256SUMS`: internal hash checked by the classic installer.
@@ -234,12 +239,13 @@ the same release.
    `packaging/README.en.txt`, `README.md`, `README.pt-BR.md` and the title of `REVISAO.md`; add
    the release entry to `CHANGELOG.md` and `CHANGELOG.pt-BR.md`; run `make check-version`.
 2. Run `make verify-all` and `QEMU=/path/qemu-arm-static ZIG=... make check-app-zip` (which also
-   generates `dist/glosfiles.zip` and `dist/glosfiles-r36s.zip`).
+   generates `dist/glosfiles.zip`, `dist/update.zip` and `dist/glosfiles-r36s.zip`).
 3. Create the commit, the tag (`git tag vX.Y.Z`) and push to GitHub.
 4. Create the GitHub release and attach `dist/glosfiles.zip`, `glosfiles.zip.sha256`,
-   `glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` and `dist/glosfiles-armhf`. Make it clear in
-   the release that `glosfiles.zip` (App Installer) is the default method and `glosfiles-r36s.zip`
-   (classic installer) is the alternative.
+   `update.zip`, `update.zip.sha256`, `glosfiles-r36s.zip`, `glosfiles-r36s.zip.sha256` and
+   `dist/glosfiles-armhf`. Make it clear in the release that `glosfiles.zip` is the default
+   App Installer package, `update.zip` updates an existing install preserving `data/` and
+   `glosfiles-r36s.zip` (classic installer) is the alternative.
 
 ## Optional Buildroot integration
 

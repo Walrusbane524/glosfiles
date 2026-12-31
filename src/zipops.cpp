@@ -23,7 +23,6 @@
 
 namespace {
 
-constexpr size_t kMaxZipEntries = 100000;
 constexpr uint64_t kMaxZip32 = 0xFFFFFFFEULL;
 constexpr size_t kMaxNameBytes = 255;
 constexpr size_t kMaxPathBytes = 4096;
@@ -300,10 +299,6 @@ bool parseCentral(int fd, uint64_t fileSize, std::vector<ZipEntry>& out, std::st
     if (count == 0xFFFF || cdSize == 0xFFFFFFFFu || cdOffset == 0xFFFFFFFFu) {
         error = i18n::tr(lang, "ZIP64 nao e suportado (limite de 4 GB / 65535 entradas).",
                          "ZIP64 is not supported (4 GB / 65535 entries limit).");
-        return false;
-    }
-    if (count > kMaxZipEntries) {
-        error = i18n::tr(lang, "ZIP com entradas demais.", "ZIP has too many entries.");
         return false;
     }
     if (static_cast<uint64_t>(cdOffset) + cdSize > eocdOff ||

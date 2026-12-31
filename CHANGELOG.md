@@ -10,7 +10,9 @@ See also the Portuguese version: [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md).
   Deflate (fixed and dynamic blocks) without external libraries; it refuses absolute paths,
   `..`, backslashes, duplicate names, symlinks, passwords, ZIP64 and other compression methods,
   and never overwrites existing items. The app icon is now 48x48, matching the goodluckOS system
-  icons instead of filling a 192x128 canvas.
+  icons instead of filling a 192x128 canvas. The validation branch ships `dist/glosfiles.zip`
+  (App Installer) and `dist/update.zip` (same layout, for updating an existing install while
+  preserving `data/`) built from the new ARM binary.
 - **Documentation reorganization:** the changelog moved out of `README.md` and `README.pt-BR.md` into `CHANGELOG.md` and `CHANGELOG.pt-BR.md`; the READMEs now document only the default App Installer installation, and the alternative classic installation methods moved to `INSTALL-ALTERNATIVE.md` and `INSTALL-ALTERNATIVE.pt-BR.md`. No app binary change.
 
 - **1.4.0 (2026-12-27):** the App Installer (`glosfiles.zip`) becomes the default installation

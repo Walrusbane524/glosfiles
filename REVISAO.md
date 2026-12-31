@@ -447,14 +447,23 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   duplicados e conflito arquivo/pasta. `tests/pty_test.py` ganhou `run_zip`: usa Python
   `zipfile` (Deflate) para conferir compatibilidade mutua, extrai um zip Deflate criado pelo
   Python, cria zip pelo app e confere conflito de extracao.
+- **Pacotes da branch:** `scripts/package.sh` passou a gerar tambem `dist/update.zip` (e
+  `.sha256`), com o mesmo layout do App Installer; o instalador reconhece a pasta `glosfiles`
+  existente como atualizacao, preserva `data/`, e o zip tambem pode ser extraido sobre uma
+  pasta `glosfiles/` existente. Os artefatos `dist/glosfiles.zip`, `dist/update.zip` e seus
+  `.sha256` ficam versionados na branch `feat/zip-unzip` apenas para validacao do dono; quando
+  a branch for encerrada, eles passam a assets da release.
 - **Verificacao:** `make verify-all`: **1984/1984** unitarios, PTY PT/EN/ZIP, ASan+UBSan,
-  instalador com `sh` e BusyBox passaram; `./scripts/package.sh` e
-  `python3 tests/app_zip_test.py --skip-run dist/glosfiles.zip` passaram com icone 48x48 nos
-  dois pacotes; `make check-version` PASS (1.4.0 em 8 arquivos/10 pontos); `bash -n` dos scripts
-  alterados passou. Tambem foi conferido manualmente que o zip gerado pelo app passa em
-  `python3 zipfile.testzip()` e `unzip -t`. O host nao tem `zig`/compilador ARM nem
-  `qemu-arm-static`: o binario ARM/pacote nao foi recompilado nem executado sob QEMU nesta
-  rodada, e `shellcheck` nao esta instalado.
+  instalador com `sh` e BusyBox passaram; `make check-version` PASS (1.4.0 em 8 arquivos/10
+  pontos). Com Zig 0.17.1 e QEMU 8.2.2 do servidor, `make check-app-zip` recompilou o binario
+  ARM novo (ELF32 ARM hard-float estatico, 802008 bytes; ZIP incluido), gerou
+  `dist/glosfiles.zip`, `dist/update.zip` e `dist/glosfiles-r36s.zip`, passou em
+  `tests/app_zip_test.py` sob QEMU (execucao, copia, idioma persistido e `update.zip`) e no
+  leitor C++ real do App Installer (ancora 078c829). A compilacao ARM com `-Werror` ainda
+  detectou e motivou a correcao de uma comparacao morta `count > 100000` em `zipops.cpp`
+  (`uint16_t`); a checagem de ZIP64 (`count == 0xFFFF`) permanece. `shellcheck` foi executado
+  a partir do pacote disponivel no servidor nos scripts alterados. Tambem foi conferido
+  manualmente que o zip gerado pelo app passa em `python3 zipfile.testzip()` e `unzip -t`.
 - **Revisao independente (Seer):** aprovada sem defeitos bloqueantes nas duas frentes do
   `AGENTS.md` (seguranca/correcao e instalacao/especificacao). O Seer reproduziu `make test`
   (1984/1984), `make e2e` (PT/EN/ZIP), `make test-sanitize` e `make check-version` (PASS
