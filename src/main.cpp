@@ -357,7 +357,7 @@ int main(int argc, char* argv[]) {
         return 0;
     }
     if (version) {
-        std::cout << "glosfiles 1.4.0\n";
+        std::cout << "glosfiles 1.5.0\n";
         return 0;
     }
     cfg.lang = lang;

@@ -2,18 +2,26 @@
 
 Veja também a versão em inglês: [CHANGELOG.md](CHANGELOG.md).
 
-## Não lançado
+## 1.5.0 (2026-12-31)
 
-- **Suporte a ZIP (branch):** o menu Start pode extrair um `.zip` selecionado na pasta atual e
-  compactar o arquivo ou pasta selecionada em `<nome>.zip`, com progresso, cancelamento, textos
-  PT/EN, conferência de CRC e limpeza em falha. O módulo interno `zipops` trata stored e Deflate
-  (blocos fixos e dinâmicos) sem bibliotecas externas; recusa caminho absoluto, `..`, barra
-  invertida, nomes duplicados, symlinks, senha, ZIP64 e outros métodos, e nunca sobrescreve itens
-  existentes. O ícone do app agora é 48x48, no mesmo tamanho dos ícones do sistema do goodluckOS,
-  em vez de preencher um canvas 192x128. A branch de validação traz `dist/glosfiles.zip`
-  (App Installer) e `dist/update.zip` (mesmo layout, para atualizar uma instalação existente
-  preservando `data/`) gerados a partir do novo binário ARM.
-- **Reorganização da documentação:** o changelog saiu de `README.md` e `README.pt-BR.md` para arquivos próprios (`CHANGELOG.md` e `CHANGELOG.pt-BR.md`); os READMEs agora documentam somente a instalação padrão pelo App Installer, e os métodos alternativos com o instalador clássico foram para `INSTALL-ALTERNATIVE.md` e `INSTALL-ALTERNATIVE.pt-BR.md`. Sem mudança no binário do app.
+- **Extração de ZIP no menu Start:** **Extrair ZIP** extrai o `.zip` selecionado na pasta atual,
+  com progresso, cancelamento, textos PT/EN, conferência de CRC e limpeza em falha. O módulo
+  interno `zipops` trata stored e Deflate (blocos fixos e dinâmicos) sem bibliotecas externas;
+  recusa caminho absoluto, `..`, barra invertida, nomes duplicados, symlinks, senha, ZIP64 e
+  outros métodos, e nunca sobrescreve itens existentes. **Compactar em ZIP foi removido do
+  menu**; a criação de ZIP não é mais um recurso do app.
+- **Rolagem rápida pelos arquivos:** segurar o D-pad ou o analógico agora repete sem esperar o
+  timeout de 200 ms (o loop de entrada acorda a cada 10 ms enquanto há direção segurada), começa
+  após 350 ms a cada 60 ms e acelera para 25 ms depois de seis passos; L1/R1 continuam paginando.
+- **Ícone do app:** regenerado em 48x48 RGBA com traço de 4 px `#D2D2D2`, no mesmo padrão dos
+  ícones do sistema do goodluckOS, em vez de preencher um canvas 192x128.
+- **Pacotes da release:** `glosfiles.zip` é o pacote do App Installer para instalação do zero e
+  `update.zip` usa o mesmo layout para atualizar uma instalação existente preservando `data/`
+  (incluindo o idioma salvo).
+- **Reorganização da documentação:** o changelog saiu de `README.md` e `README.pt-BR.md` para
+  arquivos próprios (`CHANGELOG.md` e `CHANGELOG.pt-BR.md`); os READMEs agora documentam somente
+  a instalação padrão pelo App Installer, e os métodos alternativos com o instalador clássico
+  foram para `INSTALL-ALTERNATIVE.md` e `INSTALL-ALTERNATIVE.pt-BR.md`.
 
 - **1.4.0 (2026-12-27):** o App Installer (`glosfiles.zip`) passa a ser o método padrão de
   instalação na documentação PT/EN, nos guias dos pacotes e no `AGENTS.md`; o instalador clássico

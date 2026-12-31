@@ -532,7 +532,6 @@ void App::openStartMenu() {
     menuItems_.push_back({T("Nova pasta", "New folder"), MenuAct::NewFolder});
     menuItems_.push_back({T("Apagar", "Delete"), MenuAct::Delete});
     menuItems_.push_back({T("Extrair ZIP", "Extract ZIP"), MenuAct::ExtractZip});
-    menuItems_.push_back({T("Compactar em ZIP", "Compress to ZIP"), MenuAct::CompressZip});
     menuItems_.push_back(
         {std::string(T("Mostrar ocultos: ", "Show hidden: ")) +
              T(showHidden_ ? "sim" : "nao", showHidden_ ? "yes" : "no"),
@@ -637,9 +636,6 @@ void App::executeMenu(MenuAct act) {
             break;
         case MenuAct::ExtractZip:
             executeZipExtract();
-            break;
-        case MenuAct::CompressZip:
-            executeZipCreate();
             break;
         case MenuAct::ToggleHidden: {
             showHidden_ = !showHidden_;
@@ -1350,70 +1346,6 @@ void App::executeZipExtract() {
     if (r.ok) {
         refreshAfterActive(srcName);
         message_ = std::string(T("Extraido: ", "Extracted: ")) + srcName;
-        messageIsError_ = false;
-    } else if (r.cancelled) {
-        refreshAfterActive(srcName);
-        message_ = T("Operacao cancelada.", "Operation cancelled.");
-        messageIsError_ = false;
-    } else {
-        refreshAfterActive(srcName);
-        showError(title, {r.error});
-    }
-}
-
-void App::executeZipCreate() {
-    const char* title = T("Compactar em ZIP", "Compress to ZIP");
-    if (selectedName(active_).empty()) return;
-    const Panel& p = panels_[active_];
-    const DirEntry& e = p.entries[p.selected];
-    if (e.isSymlink || (!e.isRegular && !e.isDir)) {
-        showError(title, {T("Selecione um arquivo ou uma pasta.",
-                            "Select a file or a folder.")});
-        return;
-    }
-    std::string src = selectedPath(active_);
-    std::string srcName = e.name;
-    std::string dstName = srcName + ".zip";
-    std::string dst = pathutil::join(p.path, dstName);
-    if (!requireWritable(dst, title)) return;
-    struct stat st;
-    if (lstat(dst.c_str(), &st) == 0) {
-        showError(title, {T("Destino ja existe:", "Destination already exists:"), dstName,
-                          T("Apague ou renomeie o destino antes.",
-                            "Delete or rename the destination first.")});
-        return;
-    }
-
-    progress_.active = true;
-    progress_.title = T("Compactando", "Compressing");
-    progress_.current = srcName;
-    progress_.done = 0;
-    progress_.total = 0;
-    lastRepaintMs_ = 0;
-    OpCallbacks cb;
-    cb.progress = [this](uint64_t done, uint64_t total, const std::string& current) {
-        progress_.done = done;
-        progress_.total = total;
-        progress_.current = current;
-        if (repaintHook_) {
-            uint64_t now = steadyMs();
-            bool finished = (total > 0 && done >= total);
-            if (now - lastRepaintMs_ >= 66 || finished) {
-                lastRepaintMs_ = now;
-                repaintHook_();
-            }
-        }
-    };
-    cb.cancelled = [this]() {
-        if (!cancelHook_) return false;
-        return cancelHook_();
-    };
-    FsResult r = createZip(src, dst, cb, lang_);
-    progress_.active = false;
-
-    if (r.ok) {
-        refreshAfterActive(dstName);
-        message_ = std::string(T("ZIP criado: ", "ZIP created: ")) + dstName;
         messageIsError_ = false;
     } else if (r.cancelled) {
         refreshAfterActive(srcName);

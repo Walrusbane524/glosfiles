@@ -11,7 +11,7 @@ Os metodos alternativos ficam em `INSTALL-ALTERNATIVE.md` e
 
 - `src/`: C++17 sem ncurses/SDL. `fsops` (copiar/mover/apagar/renomear), `policy`
   (area gravavel), `textview` (deteccao/decodificacao de texto e quebra de linhas),
-  `zipops` (ZIP stored/Deflate: listar, extrair e compactar sem biblioteca externa),
+  `zipops` (ZIP stored/Deflate: listar e extrair sem biblioteca externa),
   `app` (telas, acoes, leitor, letreiro e linha de ociosidade), `i18n`
   (`Lang`, `tr(pt,en)`, `parse`), `canvas`/`keyboard`/`input` (terminal e gamepad),
   `main` (flags, idioma salvo e loop).
@@ -69,15 +69,18 @@ Os metodos alternativos ficam em `INSTALL-ALTERNATIVE.md` e
 - Nome selecionado usa letreiro (pausa, rola uma coluna por 120 ms, pausa no fim)
   apenas quando passa da largura; a linha de ociosidade mostra tipo/tamanho/data
   quando nao ha mensagem. O loop redesenha animacao a cada ~80 ms so nesse caso.
+- Rolagem: o loop de entrada acorda a cada 10 ms enquanto uma direcao esta segurada; a repeticao
+  comeca em 350 ms, repete a cada 60 ms e acelera para 25 ms apos 6 passos; L1/R1 paginam.
 - Leitor somente leitura: A em arquivo regular/symlink para arquivo abre `Mode::Viewer`;
   aceita UTF-8 (BOM opcional), UTF-16 LE/BE (BOM ou ASCII sem BOM) e ANSI/Windows-1252,
   recusa binarios (NUL/controles, inclusive C1), limita a 16 MB e 100.000 linhas visuais,
   quebra linhas na largura, libera a memoria ao fechar e fecha com B; nunca grava no arquivo.
-- ZIP sem dependencia externa: extrai stored e Deflate (blocos fixos e dinamicos), confere CRC
-  e tamanho, recusa caminho absoluto/`..`/`\`/nomes duplicados (inclusive so por caixa),
-  symlink, senha, ZIP64 e outros metodos; nunca sobrescreve e limpa temporarios em erro ou
-  cancelamento. Compactar rejeita symlink/tipo especial, usa Deflate com Huffman fixo quando
-  reduz e stored quando nao, e publica o ZIP por `rename` atomico.
+- ZIP sem dependencia externa: o menu Start oferece apenas **Extrair ZIP**; extrai stored e
+  Deflate (blocos fixos e dinamicos), confere CRC e tamanho, recusa caminho absoluto, `..`,
+  barra invertida, nomes duplicados (inclusive so por caixa), symlink, senha, ZIP64 e outros
+  metodos; nunca
+  sobrescreve e limpa temporarios em erro ou cancelamento. `createZip` permanece como utilitario
+  interno usado pelos testes, sem entrada no menu.
 
 ## Comandos
 

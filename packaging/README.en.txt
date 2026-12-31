@@ -1,4 +1,4 @@
-glosfiles for goodluckOS (R36S) - version 1.4.0
+glosfiles for goodluckOS (R36S) - version 1.5.0
 ===================================================
 
 DEFAULT METHOD on current goodluckOS (main with the App Installer, PR #103):
@@ -108,8 +108,9 @@ Up/Down scroll, L1/R1 page and B closes; long lines wrap, binary files are
 refused and the limits are 16 MB and 100,000 visual lines. It is read-only.
 
 ZIP: in the Start menu, "Extract ZIP" extracts the selected .zip into the
-current folder (stored/Deflate, never overwriting) and "Compress to ZIP" creates
-<name>.zip from the selected file or folder (no password/ZIP64/symlink).
+current folder (stored/Deflate, never overwriting; no password/ZIP64/symlink).
+
+Scrolling: holding the D-pad accelerates movement through files; L1/R1 page.
 
 Controls:
   D-pad / analog stick ........... moves the selection

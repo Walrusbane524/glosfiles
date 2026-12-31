@@ -45,20 +45,25 @@ private:
     int normalizeAxis(int v, int minVal, int maxVal) const;
 };
 
-// Aplica repeticao automatica (350 ms de espera, depois a cada 60 ms) so as direcoes.
+// Aplica repeticao automatica so as direcoes: 350 ms de espera, depois a cada
+// 60 ms e, apos 6 repeticoes seguidas, acelera para 25 ms.
 class RepeatFilter {
 public:
     static constexpr uint64_t kDelayMs = 350;
     static constexpr uint64_t kRateMs = 60;
+    static constexpr uint64_t kFastRateMs = 25;
+    static constexpr int kAccelAfter = 6;
 
     std::vector<Action> process(const RawInputEvent& ev, uint64_t nowMs);
     std::vector<Action> tick(uint64_t nowMs);
     void reset();
+    bool active() const { return heldDir_ != Action::None; }
 
 private:
     std::map<Action, int> counts_;
     Action heldDir_ = Action::None;
     uint64_t repeatAt_ = 0;
+    int repeats_ = 0;
 };
 
 // Leitura real: gamepad em /dev/input/event* + teclado do terminal como fallback.

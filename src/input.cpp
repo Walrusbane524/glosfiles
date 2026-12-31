@@ -216,6 +216,7 @@ std::vector<Action> RepeatFilter::process(const RawInputEvent& ev, uint64_t nowM
         if (wasZero) {
             heldDir_ = ev.action;
             repeatAt_ = nowMs + kDelayMs;
+            repeats_ = 0;
             out.push_back(ev.action);
         }
     } else {
@@ -231,6 +232,7 @@ std::vector<Action> RepeatFilter::process(const RawInputEvent& ev, uint64_t nowM
                 }
             }
             heldDir_ = next;
+            repeats_ = 0;
             if (next != Action::None) {
                 repeatAt_ = nowMs + kDelayMs;
                 out.push_back(next);
@@ -243,7 +245,9 @@ std::vector<Action> RepeatFilter::process(const RawInputEvent& ev, uint64_t nowM
 std::vector<Action> RepeatFilter::tick(uint64_t nowMs) {
     std::vector<Action> out;
     if (heldDir_ != Action::None && nowMs >= repeatAt_) {
-        repeatAt_ = nowMs + kRateMs;
+        bool fast = repeats_ >= kAccelAfter;
+        repeatAt_ = nowMs + (fast ? kFastRateMs : kRateMs);
+        if (repeats_ < kAccelAfter) ++repeats_;
         out.push_back(heldDir_);
     }
     return out;
@@ -253,6 +257,7 @@ void RepeatFilter::reset() {
     counts_.clear();
     heldDir_ = Action::None;
     repeatAt_ = 0;
+    repeats_ = 0;
 }
 
 Input::Input(bool swapAB) : swapAB_(swapAB), decoder_(swapAB) {}
@@ -429,6 +434,9 @@ std::vector<Action> Input::wait(int timeoutMs) {
     }
     checkEscTimeout(now, actions);
     int waitMs = timeoutMs < 0 ? 0 : timeoutMs;
+    // Enquanto uma direcao esta segurada, acorda a tempo de aplicar a repeticao
+    // (o timeout normal de 200 ms deixava a rolagem lenta demais).
+    if (repeat_.active() && waitMs > 10) waitMs = 10;
     if (kbState_ == 1) {
         uint64_t n2 = nowMs();
         if (n2 >= escDeadline_) {

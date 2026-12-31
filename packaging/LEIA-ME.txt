@@ -1,4 +1,4 @@
-glosfiles para goodluckOS (R36S) - versao 1.4.0
+glosfiles para goodluckOS (R36S) - versao 1.5.0
 ==============================================================
 
 METODO PADRAO no goodluckOS atual (main com o App Installer, PR #103):
@@ -103,8 +103,9 @@ longas quebram, binarios sao recusados e os limites sao 16 MB e 100.000 linhas
 visuais. Somente leitura.
 
 ZIP: no menu Start, "Extrair ZIP" extrai o .zip selecionado na pasta atual
-(stored/Deflate, sem sobrescrever) e "Compactar em ZIP" cria <nome>.zip do
-arquivo ou pasta selecionada (sem senha/ZIP64/symlink).
+(stored/Deflate, sem sobrescrever; sem senha/ZIP64/symlink).
+
+Rolagem: segurar o D-pad acelera a passagem pelos arquivos; L1/R1 pulam pagina.
 
 Controles:
   D-pad / stick analogico ........ move a selecao

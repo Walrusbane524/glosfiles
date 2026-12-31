@@ -7,7 +7,7 @@ A interface tem **português e inglês no mesmo binário**; não há duas versõ
 nem segunda cópia do executável.
 
 - Repositório: <https://github.com/Walrusbane524/glosfiles>
-- Versão atual: **1.4.0**
+- Versão atual: **1.5.0**
 - English version: [README.md](README.md)
 - Changelog: [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md) (português) / [CHANGELOG.md](CHANGELOG.md) (inglês)
 - Métodos alternativos de instalação: [INSTALL-ALTERNATIVE.pt-BR.md](INSTALL-ALTERNATIVE.pt-BR.md)
@@ -57,7 +57,7 @@ NAME=glosfiles
 DESCRIPTION=Browse and manage files with the gamepad
 COMMAND=./glosfiles
 ICON=icon.png
-VERSION=1.4.0
+VERSION=1.5.0
 TERMINAL=1
 ```
 
@@ -75,7 +75,7 @@ do PR #103; o arquivo é idêntico ao head revisado `a7c9b18`).
 
 | Ação | Gamepad | Teclado (testes no PC) |
 | :--- | :--- | :--- |
-| Mover seleção | D-pad / stick esquerdo | Setas |
+| Mover seleção (segurar acelera) | D-pad / stick esquerdo | Setas |
 | Abrir pasta / ler arquivo de texto / confirmar | A (físico) | Enter |
 | Voltar / fechar leitor / cancelar | B (físico) | Esc |
 | Copiar selecionado para o outro painel | X | X |
@@ -91,8 +91,7 @@ use `--swap-ab` no comando do atalho ou `GLOSFILES_SWAP_AB=1`.
 ### Menu Start
 
 Copiar para o outro painel, mover para o outro painel, renomear, nova pasta, apagar,
-**Extrair ZIP**, **Compactar em ZIP**, mostrar ocultos, locais, **idioma / language**, ajuda e
-sair.
+**Extrair ZIP**, mostrar ocultos, locais, **idioma / language**, ajuda e sair.
 
 ### Idioma (português e inglês)
 
@@ -148,13 +147,15 @@ altera o arquivo.
   tamanho e data de modificação do item selecionado (ou avisa que a pasta está vazia). A
   mensagem verde/vermelha de uma ação aparece no mesmo lugar e, ao mexer a seleção, os dados do
   item voltam.
+- **Rolagem rápida:** segurar o D-pad ou o analógico repete após 350 ms, começa em um item a cada
+  60 ms e acelera para um a cada 25 ms depois de seis passos, para atravessar pastas compridas
+  rápido; **L1/R1** pulam uma página por vez.
 - Operações de copiar, mover, apagar (com confirmação), renomear e criar pasta.
 - Leitor de texto somente leitura aberto com **A** em um arquivo de texto legível; binários são
   recusados com mensagem clara.
-- Suporte a ZIP no menu **Start**: **Extrair ZIP** extrai o `.zip` selecionado na pasta atual
-  (stored/Deflate, com CRC conferido e sem sobrescrever), e **Compactar em ZIP** cria
-  `<nome>.zip` a partir do arquivo ou pasta selecionada (Deflate quando reduz o tamanho, stored
-  caso contrário), com progresso e cancelamento.
+- Extração de ZIP no menu **Start**: **Extrair ZIP** extrai o `.zip` selecionado na pasta atual
+  (stored/Deflate, com CRC conferido e sem sobrescrever), com progresso e cancelamento. O menu
+  não oferece compactar em ZIP.
 - Atalhos para Home, ROMs, Saves e Estados do RetroArch, cartão TF-2 (quando montado) e raiz do
   sistema (somente leitura).
 - Cópia com verificação de espaço, arquivo temporário oculto de nome curto, `fsync` e troca
@@ -302,7 +303,8 @@ INSTALL-ALTERNATIVE.md
   AddressSanitizer/UBSan) e com o binário armhf sob QEMU. Ainda precisam de confirmação no
   hardware: leitura do gamepad real, fonte/cores no console 640x480, montagem e remoção real do
   TF-2 e velocidade de cópia em cartões SD. O dono valida cada versão no R36S físico e registra o
-  resultado no [REVISAO.md](REVISAO.md); as versões 1.3.0, 1.3.1 e 1.4.0 aguardam essa conferência.
+  resultado no [REVISAO.md](REVISAO.md); as versões 1.3.0, 1.3.1, 1.4.0 e 1.5.0 aguardam essa
+  conferência.
 - O instalador clássico (veja [INSTALL-ALTERNATIVE.pt-BR.md](INSTALL-ALTERNATIVE.pt-BR.md)) foi
   testado em pastas temporárias com `sh`, `dash` e BusyBox `sh` (este último automatizado em
   `make test-busybox` e no CI), não em uma partição FAT32 real do console. Em FAT32,
@@ -317,10 +319,10 @@ INSTALL-ALTERNATIVE.md
   substitui o arquivo final.
 - Não há lixeira, seleção múltipla, área de transferência persistente, edição de conteúdo nem
   progresso ao apagar pastas.
-- O suporte a ZIP cobre entradas stored e Deflate até 4 GB / 65535 entradas; ZIPs com senha,
-  ZIP64, outros métodos de compressão (LZMA, Deflate64 etc.) e links simbólicos dentro do ZIP
-  são recusados. A extração nunca sobrescreve itens existentes e só grava na pasta gravável
-  atual; links simbólicos não são incluídos ao compactar.
+- O suporte a ZIP é somente de extração no menu e cobre entradas stored e Deflate até 4 GB /
+  65535 entradas; ZIPs com senha, ZIP64, outros métodos de compressão (LZMA, Deflate64 etc.) e
+  links simbólicos dentro do ZIP são recusados. A extração nunca sobrescreve itens existentes e
+  só grava na pasta gravável atual.
 - O leitor de arquivos é somente leitura e limitado a 16 MB e 100.000 linhas visuais. A detecção
   de binário é heurística (bytes NUL ou mais de 10% de caracteres de controle, incluindo C1);
   UTF-16 sem BOM só é reconhecido para texto parecido com ASCII, e a largura de tela conta

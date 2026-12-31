@@ -901,9 +901,11 @@ static void testGamepadDecoder() {
     // RepeatFilter
     RepeatFilter rf;
     out.clear();
+    CHECK(!rf.active());
     auto a = rf.process({Action::Down, true}, 1000);
     CHECK_EQ(a.size(), static_cast<size_t>(1));
     CHECK(a[0] == Action::Down);
+    CHECK(rf.active());
     CHECK(rf.tick(1349).empty());
     a = rf.tick(1350);
     CHECK_EQ(a.size(), static_cast<size_t>(1));
@@ -913,7 +915,24 @@ static void testGamepadDecoder() {
     CHECK_EQ(a.size(), static_cast<size_t>(1));
     a = rf.process({Action::Down, false}, 1420);
     CHECK(a.empty());
+    CHECK(!rf.active());
     CHECK(rf.tick(2000).empty());
+    // Repeticao acelera depois de 6 passos (60 ms -> 25 ms).
+    rf.reset();
+    CHECK(rf.process({Action::Down, true}, 10000).size() == 1);
+    CHECK(rf.active());
+    uint64_t t = 10350;
+    for (int i = 0; i < RepeatFilter::kAccelAfter; ++i) {
+        CHECK(rf.tick(t).size() == 1);
+        CHECK(rf.tick(t + RepeatFilter::kRateMs - 1).empty());
+        t += RepeatFilter::kRateMs;
+    }
+    CHECK(rf.tick(t).size() == 1);
+    CHECK(rf.tick(t + RepeatFilter::kFastRateMs - 1).empty());
+    CHECK(rf.tick(t + RepeatFilter::kFastRateMs).size() == 1);
+    rf.process({Action::Down, false}, t + 100);
+    CHECK(!rf.active());
+    CHECK(rf.tick(t + 1000).empty());
     a = rf.process({Action::Ok, true}, 2000);
     CHECK_EQ(a.size(), static_cast<size_t>(1));
     CHECK(a[0] == Action::Ok);
@@ -2765,29 +2784,19 @@ static void testAppZip() {
         if (app.progressActive()) sawProgress = true;
     }, []() { return false; });
 
-    // Compactar pasta docs -> docs.zip selecionado.
+    // O menu nao oferece mais compactar ZIP; so Extrair ZIP permanece.
     CHECK(app.selectByName(0, "docs"));
     app.handle(Action::Menu);
-    CHECK(appChooseMenu(app, "Compactar em ZIP"));
+    Canvas menuView(80, 30);
+    app.draw(menuView);
+    std::string menuText;
+    for (const auto& l : menuView.plain()) menuText += l + "\n";
+    CHECK(menuText.find("Extrair ZIP") != std::string::npos);
+    CHECK(menuText.find("Compactar em ZIP") == std::string::npos);
+    CHECK(!appChooseMenu(app, "Compactar em ZIP"));
+    CHECK_EQ(app.mode(), App::Mode::Menu);
+    app.handle(Action::Back);
     CHECK_EQ(app.mode(), App::Mode::Main);
-    CHECK(pathExists(home + "/docs.zip"));
-    CHECK_EQ(app.selectedName(0), std::string("docs.zip"));
-    CHECK(app.message().find("ZIP criado") != std::string::npos);
-    CHECK(sawProgress);
-    CHECK(paints >= 1);
-    std::vector<ZipEntry> es;
-    std::string err;
-    CHECK(listZip(home + "/docs.zip", es, err));
-    CHECK(es.size() >= 3);
-
-    // Compactar de novo recusa porque docs.zip ja existe.
-    CHECK(app.selectByName(0, "docs"));
-    app.handle(Action::Menu);
-    CHECK(appChooseMenu(app, "Compactar em ZIP"));
-    CHECK_EQ(app.mode(), App::Mode::Message);
-    CHECK_EQ(app.messageTitle(), std::string("Compactar em ZIP"));
-    CHECK(app.messageLines()[0].find("existe") != std::string::npos);
-    app.handle(Action::Ok);
 
     // Extrair na Home cria extraido/ (topo do zip preparado antes do app).
     CHECK(app.selectByName(0, "pacote.zip"));
@@ -2796,6 +2805,8 @@ static void testAppZip() {
     CHECK_EQ(app.mode(), App::Mode::Main);
     CHECK_EQ(readFile(home + "/extraido/novo.txt"), std::string("conteudo extraido"));
     CHECK(app.message().find("Extraido") != std::string::npos);
+    CHECK(sawProgress);
+    CHECK(paints >= 1);
 
     // Extrair de novo: conflito de destino vira erro.
     CHECK(app.selectByName(0, "pacote.zip"));
@@ -2814,23 +2825,21 @@ static void testAppZip() {
     CHECK(app.messageLines()[0].find(".zip") != std::string::npos);
     app.handle(Action::Ok);
 
-    // Ingles: rotulos do menu e mensagem de criacao.
+    // Ingles: rotulos do menu e mensagem de extracao.
     AppConfig en = baseCfg(home, other, {home, other});
     en.lang = Lang::En;
     App enApp(en);
     enApp.setTerminalSize(80, 30);
-    CHECK(enApp.selectByName(0, "docs"));
+    CHECK(enApp.selectByName(0, "pacote.zip"));
     enApp.handle(Action::Menu);
-    CHECK(appChooseMenu(enApp, "Compress to ZIP"));
-    // docs.zip ja existia da execucao anterior: deve dar erro em ingles.
-    CHECK_EQ(enApp.mode(), App::Mode::Message);
-    CHECK_EQ(enApp.messageTitle(), std::string("Compress to ZIP"));
-    CHECK(enApp.messageLines()[0].find("exists") != std::string::npos);
-    enApp.handle(Action::Ok);
-    CHECK(enApp.selectByName(0, "docs.zip"));
-    enApp.handle(Action::Menu);
+    Canvas enMenu(80, 30);
+    enApp.draw(enMenu);
+    std::string enMenuText;
+    for (const auto& l : enMenu.plain()) enMenuText += l + "\n";
+    CHECK(enMenuText.find("Extract ZIP") != std::string::npos);
+    CHECK(enMenuText.find("Compress to ZIP") == std::string::npos);
     CHECK(appChooseMenu(enApp, "Extract ZIP"));
-    CHECK_EQ(enApp.mode(), App::Mode::Message);  // docs/ ja existe
+    CHECK_EQ(enApp.mode(), App::Mode::Message);  // extraido/ ja existe
     CHECK_EQ(enApp.messageTitle(), std::string("Extract ZIP"));
     enApp.handle(Action::Ok);
 }
@@ -2862,7 +2871,7 @@ int main() {
     runTest("app: leitor de arquivos de texto", testAppFileViewer);
     runTest("zip: criar, listar e extrair", testZipCore);
     runTest("zip: validacao e seguranca", testZipValidation);
-    runTest("app: compactar e extrair ZIP", testAppZip);
+    runTest("app: extrair ZIP", testAppZip);
     std::cout << "\n" << (g_checks - g_failures) << "/" << g_checks << " verificacoes passaram\n";
     if (g_failures) {
         std::cout << g_failures << " falharam\n";

@@ -7,7 +7,7 @@ The interface ships **Portuguese and English in the same binary**; there is no s
 to download and no second copy of the executable.
 
 - Repository: <https://github.com/Walrusbane524/glosfiles>
-- Current version: **1.4.0**
+- Current version: **1.5.0**
 - Documentation in Portuguese: [README.pt-BR.md](README.pt-BR.md)
 - Changelog: [CHANGELOG.md](CHANGELOG.md) (English) / [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md) (Portuguese)
 - Alternative installation methods: [INSTALL-ALTERNATIVE.md](INSTALL-ALTERNATIVE.md) (English) /
@@ -55,7 +55,7 @@ NAME=glosfiles
 DESCRIPTION=Browse and manage files with the gamepad
 COMMAND=./glosfiles
 ICON=icon.png
-VERSION=1.4.0
+VERSION=1.5.0
 TERMINAL=1
 ```
 
@@ -73,7 +73,7 @@ merge; the file is identical to the reviewed PR head `a7c9b18`).
 
 | Action | Gamepad | Keyboard (PC testing) |
 | :--- | :--- | :--- |
-| Move selection | D-pad / left stick | Arrow keys |
+| Move selection (hold to accelerate) | D-pad / left stick | Arrow keys |
 | Open folder / read text file / confirm | A (physical) | Enter |
 | Back / close viewer / cancel | B (physical) | Esc |
 | Copy selected item to the other panel | X | X |
@@ -89,7 +89,7 @@ in the shortcut's command or `GLOSFILES_SWAP_AB=1`.
 ### Start menu
 
 Copy to the other panel, move to the other panel, rename, new folder, delete, **Extract ZIP**,
-**Compress to ZIP**, show hidden files, places, **language / idioma**, help and exit.
+show hidden files, places, **language / idioma**, help and exit.
 
 ### Language (Portuguese and English)
 
@@ -141,13 +141,15 @@ Press **A** on a file to open the built-in read-only text viewer. It does not ch
 - **Idle line:** when there is no recent message, the line above the hints shows the selected
   item's type, size and modification date (or says the folder is empty). The green/red action
   message appears in the same place and, when you move the selection, the item data comes back.
+- **Fast scrolling:** holding D-pad or the stick repeats after 350 ms, starts at one item every
+  60 ms and accelerates to one every 25 ms after six steps, so long folders are quick to cross;
+  **L1/R1** jump a page at a time.
 - Copy, move, delete (with confirmation), rename and create folder operations.
 - Built-in read-only text viewer opened with **A** on a readable text file; binary files are
   refused with a clear message.
-- ZIP support in the **Start** menu: **Extract ZIP** extracts a selected `.zip` into the current
-  folder (stored/Deflate, CRC checked, without overwriting), and **Compress to ZIP** creates
-  `<name>.zip` from the selected file or folder (Deflate when it reduces the size, stored
-  otherwise), with progress and cancellation.
+- ZIP extraction in the **Start** menu: **Extract ZIP** extracts a selected `.zip` into the
+  current folder (stored/Deflate, CRC checked, without overwriting), with progress and
+  cancellation. Compressing to ZIP is not offered in the menu.
 - Shortcuts to Home, ROMs, Saves and RetroArch States, the TF-2 card (when mounted) and the system
   root (read-only).
 - Copy with free-space check, a hidden short-named temporary file, `fsync` and atomic replacement.
@@ -297,7 +299,7 @@ INSTALL-ALTERNATIVE.md
   AddressSanitizer/UBSan) and with the armhf binary under QEMU. Still needing hardware confirmation:
   real gamepad input, font/colours on the 640x480 console, real TF-2 mounting/removal and copy
   speed on SD cards. The owner validates each version on the physical R36S and records the outcome
-  in [REVISAO.md](REVISAO.md); versions 1.3.0, 1.3.1 and 1.4.0 await that check.
+  in [REVISAO.md](REVISAO.md); versions 1.3.0, 1.3.1, 1.4.0 and 1.5.0 await that check.
 - The classic installer (see [INSTALL-ALTERNATIVE.md](INSTALL-ALTERNATIVE.md)) was tested in
   temporary folders with `sh`, `dash` and BusyBox `sh` (the latter automated in `make test-busybox`
   and CI), not on a real FAT32 console partition. On FAT32, `chmod`/`chown` may have no effect;
@@ -311,10 +313,10 @@ INSTALL-ALTERNATIVE.md
   final file.
 - There is no trash bin, multi-selection, persistent clipboard, content editor or progress
   while deleting folders.
-- ZIP support covers stored and Deflate entries up to 4 GB / 65535 entries; encrypted ZIPs,
-  ZIP64, other compression methods (LZMA, Deflate64, etc.) and symlinks inside ZIPs are refused.
-  Extracting never overwrites existing items and writes only to the current writable folder;
-  symlinks are not included when creating a ZIP.
+- ZIP support is extraction-only in the app menu and covers stored and Deflate entries up to
+  4 GB / 65535 entries; encrypted ZIPs, ZIP64, other compression methods (LZMA, Deflate64, etc.)
+  and symlinks inside ZIPs are refused. Extracting never overwrites existing items and writes
+  only to the current writable folder.
 - The file viewer is read-only and limited to 16 MB and 100,000 visual lines. Binary detection
   is heuristic (NUL bytes or more than 10% control characters, including C1); UTF-16 without a
   BOM is recognised for ASCII-like text only, and display width counts UTF-8 characters, not

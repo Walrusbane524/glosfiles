@@ -348,6 +348,23 @@ def check_update_sibling(zip_path):
         return
     need(open(upd, "rb").read() == open(zip_path, "rb").read(),
          "update.zip difere do pacote valido do App Installer")
+    # Extrair update.zip por cima de uma instalacao existente nao pode tocar em data/.
+    tmp = tempfile.mkdtemp(prefix="glosfiles-update-")
+    try:
+        app_dir = os.path.join(tmp, FOLDER)
+        os.makedirs(os.path.join(app_dir, "data"))
+        lang_file = os.path.join(app_dir, "data", "language")
+        with open(lang_file, "w") as f:
+            f.write("en\n")
+        with zipfile.ZipFile(upd) as z:
+            for name in z.namelist():
+                need(not name.startswith(FOLDER + "/data/"),
+                     "update.zip nao pode carregar data/")
+            z.extractall(tmp)
+        need(open(lang_file).read() == "en\n", "update.zip apagou data/language existente")
+        need(os.path.isfile(os.path.join(app_dir, BIN_NAME)), "update.zip nao trouxe o binario")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     print("ok    update.zip: mesmo layout do App Installer (atualiza preservando data/)")
 
 
@@ -441,7 +458,7 @@ def run_pty_tests(zf, prefix, qemu):
         s.wait_for("Selecionado:", label="detalhes antes de trocar idioma")
         s.send(b"m")
         s.wait_for("Menu", label="menu antes de trocar idioma")
-        for _ in range(9):
+        for _ in range(8):
             s.send(b"\x1b[B", pause=0.08)
         s.send(b"\r")
         s.wait_for("R36S File Explorer", label="ingles em ARM pelo menu")

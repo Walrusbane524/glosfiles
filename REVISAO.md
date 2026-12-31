@@ -1,4 +1,4 @@
-# Revisão do glosfiles 1.4.0
+# Revisão do glosfiles 1.5.0
 
 Revisão feita em 2026-12-22 sobre o código inicial 1.0.0, confrontando-o com a especificação
 do explorador de arquivos e com o funcionamento real do goodluckOS (Puppy, `appctl`, HOME em
@@ -481,3 +481,53 @@ Os achados abaixo foram conferidos no código e, quando possível, cobertos por 
   exige espaco livre para o conteudo declarado (o tamanho e limitado pelo declarado no
   diretorio central e conferido durante o inflate). A revisao independente foi aprovada; antes
   da main, recomenda-se validar o icone no launcher real e o desempenho do Deflate no R36S.
+
+## 1.5.0 - Extrair ZIP, icone 48x48 e rolagem acelerada (2026-12-31)
+
+- **Contexto:** o dono aprovou a extracao de ZIP e o icone 48x48 da branch de validacao, pediu
+  remover a compactacao do menu, acelerar a passagem por muitos arquivos e publicar a release
+  com um zip para instalacao do zero (`glosfiles.zip`) e um zip de atualizacao (`update.zip`)
+  para instalacoes existentes, preservando `data/`. A branch `feat/zip-unzip` e encerrada depois
+  da release.
+- **ZIP:** o menu Start mantem somente **Extrair ZIP** / **Extract ZIP**; `MenuAct::CompressZip`,
+  `App::executeZipCreate` e o item de menu foram removidos. O modulo `zipops` continua sem
+  dependencia externa e mantem `createZip` como utilitario de baixo nivel usado pelos testes
+  (inclusive para gerar fixtures Deflate), sem acao no app. A extracao mantem validacao de
+  nomes/limites, CRC, staging oculto, rollback/limpeza, cancelamento e mensagens PT/EN.
+- **Rolagem:** o loop de entrada agora limita o `poll` a 10 ms enquanto uma direcao esta
+  segurada (antes o timeout de 200 ms fazia a repeticao acontecer so a cada ~200 ms). O
+  `RepeatFilter` mantem a espera inicial de 350 ms, repete a cada 60 ms e acelera para 25 ms apos
+  6 repeticoes seguidas, reiniciando ao soltar ou trocar de direcao; L1/R1 continuam paginando.
+  Testes unitarios cobrem `active()`, a aceleracao e o reset.
+- **Icone:** mantido o PNG RGBA 48x48, traco 4 px, cor #D2D2D2, bbox 39x32, aprovado pelo dono.
+- **Pacotes:** `scripts/package.sh` gera `dist/glosfiles.zip` (instalacao do zero, App Installer)
+  e `dist/update.zip` (mesmo layout, mesmo SHA-256, sem `data/`; o App Installer reconhece a
+  pasta `glosfiles` como atualizacao preservando `data/language`, e extrair sobre uma pasta
+  `glosfiles/` existente tambem preserva `data/`). O teste `tests/app_zip_test.py` valida os dois
+  e simula a extracao sobre `data/language` existente. Os artefatos deixam de ser versionados no
+  Git e passam a ser assets da release; a branch e apagada ao final.
+- **Versao e docs:** 1.5.0 nos 8 arquivos/10 pontos; README PT/EN, guias dos pacotes, `AGENTS.md`
+  e CHANGELOG PT/EN atualizados (Compactar em ZIP removido do menu e descricao da rolagem).
+- **Verificacao:** `make verify-all` com Zig 0.17.1 e QEMU 8.2.2: **1996/1996** unitarios, PTY
+  PT/EN/ZIP, ASan+UBSan, instalador `sh` e BusyBox passaram; `make check-app-zip` recompilou o
+  binario ARM 1.5.0 (ELF32 ARM hard-float estatico, 797112 bytes), gerou os tres zips e validou
+  `glosfiles.zip`/`update.zip` sob QEMU e no leitor C++ real do App Installer (ancora 078c829);
+  `make check-version` PASS 1.5.0; ShellCheck sem avisos nos scripts. Depois do ajuste final da
+  contagem do menu no teste QEMU, `make verify-all` e `make check-app-zip` foram repetidos no
+  commit final da `main`.
+- **Revisao independente (Seer):** aprovada nas duas frentes, sem defeito bloqueante. Frente 1
+  (seguranca/correcao): remocao de `CompressZip`/`executeZipCreate` limpa, sem refs residuais em
+  `src/`; `RepeatFilter` e o limite de 10 ms no `poll` corretos (aceleracao 60 ms -> 25 ms apos
+  6 passos, reset ao soltar/trocar direcao, sem overflow/UB); extracao intacta. Achado
+  informativo: a aceleracao vale para D-pad/analogico; no teclado do PC as setas repetem pelo
+  auto-repeat do terminal (o texto "segurar acelera" do README continua verdadeiro). Frente 2
+  (instalacao/especificacao): versao 1.5.0 consistente, contagem de menu 9->8 correta em todos
+  os testes, `update.zip` sem `data/` e preservando `data/language`, docs publicos sem mencao a
+  branch. Achados menores: o teste de `update.zip` usa `extractall` como proxy do merge do App
+  Installer (o comportamento real na tela continua pendente no R36S) e os artefatos precisam sair
+  do Git antes do commit final (feito).
+- **Validacao no R36S fisico:** pendente para a 1.5.0 (e versoes anteriores); icone, rolagem
+  real com D-pad, extracao em FAT32/SD e atualizacao pela tela do App Installer precisam de
+  confirmacao do dono. A compatibilidade do `update.zip` com instalacoes anteriores na mesma
+  pasta `glosfiles` foi conferida por estrutura/teste local; o comportamento de merge preservando
+  `data/` e do App Installer do goodluckOS.
